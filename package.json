@@ -1,0 +1,70 @@
+{
+  "name": "realsys-command-center",
+  "version": "2.1.0",
+  "description": "RealSys Command Center - local system info, startup manager and optimizer",
+  "main": "main.js",
+  "author": "RealSys",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win portable nsis",
+    "dist:portable": "electron-builder --win portable",
+    "dist:nsis": "electron-builder --win nsis",
+    "dist:online": "electron-builder --win nsis && node tools/make-update-feed.js && node tools/build-site.js",
+    "feed": "node tools/make-update-feed.js",
+    "site": "node tools/build-site.js"
+  },
+  "devDependencies": {
+    "electron": "32.3.3",
+    "electron-builder": "24.13.3"
+  },
+  "build": {
+    "appId": "com.realsys.commandcenter",
+    "productName": "RealSys Command Center",
+    "electronDist": "node_modules/electron/dist",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "startup.js",
+      "sysinfo.js",
+      "diskclean.js",
+      "tuneup.js",
+      "gameboost.js",
+      "build/icon.png",
+      "app/**/*",
+      "updater.js",
+      "update-config.json"
+    ],
+    "asar": false,
+    "win": {
+      "icon": "build/icon.png",
+      "signAndEditExecutable": true,
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "portable": {
+      "artifactName": "RealSys-Command-Center-${version}-portable.exe"
+    },
+    "nsis": {
+      "artifactName": "RealSys-Command-Center-${version}-setup.exe",
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "include": "build/installer.nsh",
+      "uninstallDisplayName": "RealSys Command Center"
+    }
+  }
+}

@@ -1,0 +1,76 @@
+const { contextBridge, ipcRenderer } = require('electron');
+
+contextBridge.exposeInMainWorld('desktop', {
+  minimize: () => ipcRenderer.send('win:minimize'),
+  maximize: () => ipcRenderer.send('win:maximize'),
+  close: () => ipcRenderer.send('win:close'),
+
+  /* ---------- 卸载 ----------
+     mode: 'keep' 仅卸载程序 | 'wipe' 连同历史记录 | 不传则由弹窗选择
+     返回 { ok, mode } 或 { ok:false, error }                    */
+  uninstall: (mode) => ipcRenderer.invoke('app:uninstall', mode),
+  /* 一键卸载：确认一次即移除程序、快捷方式、卸载项与本机全部数据
+     返回 { ok:true, mode:'oneclick', kind } 或 { ok:false, error }        */
+  oneClickUninstall: () => ipcRenderer.invoke('app:oneclick-uninstall'),
+  // 'installed' | 'portable' | 'none'
+  installKind: () => ipcRenderer.invoke('app:install-kind'),
+
+  /* ---------- 启动项 ----------
+     scan()      → { admin, items:[{id,name,command,exe,kind,scope,location,enabled}] } 或 { error }
+     toggle(id, enable) → { ok } 或 { ok:false, code:'denied'|'stale'|'error', error } */
+  startupScan: () => ipcRenderer.invoke('startup:scan'),
+  startupToggle: (id, enabled) => ipcRenderer.invoke('startup:toggle', id, enabled),
+  startupOpenFolder: () => ipcRenderer.invoke('startup:open-folder'),
+  relaunchAdmin: () => ipcRenderer.invoke('app:relaunch-admin'),
+
+  /* ---------- 系统信息 ----------
+     scan() → { ok:true, data:{computer,os,cpu,memory,gpus,disks,volumes,storage,network,touch} }
+            或 { ok:false, error }                                       */
+  sysScan: () => ipcRenderer.invoke('sys:scan'),
+
+  /* ---------- C 盘清理 ----------
+     scan() → { ok:true, data:{ admin, disk:{total,free,used}, groups:[{id,title,items:[{id,label,path,bytes,cleanable}]}], total, cleanable } }
+     clean(ids) → { ok:true, freed, removed, failed, needsAdmin, disk }  */
+  diskScan: () => ipcRenderer.invoke('disk:scan'),
+  diskClean: (ids) => ipcRenderer.invoke('disk:clean', ids),
+
+  /* ---------- 优化方案 ----------
+     scan() → { ok:true, data:{items:[{id,cat,title,desc,status,current,target,backedUp}],planName,backupCount} }
+     apply(ids) / restore(ids) → { ok, applied|restored, failed, skipped, backupCount } */
+  tuneScan: () => ipcRenderer.invoke('tuneup:scan'),
+  tuneApply: (ids) => ipcRenderer.invoke('tuneup:apply', ids),
+  tuneRestore: (ids) => ipcRenderer.invoke('tuneup:restore', ids),
+
+  /* ---------- 游戏识别与逐游戏优化 ---------- */
+  gameScan: () => ipcRenderer.invoke('game:scan'),
+  gameProfile: (id) => ipcRenderer.invoke('game:profile', id),
+  gameSaveProfile: (id, values) => ipcRenderer.invoke('game:save-profile', id, values),
+  gameExportPlan: (id, values, name) => ipcRenderer.invoke('game:export-plan', id, values, name),
+  gameOpenExe: (exe) => ipcRenderer.invoke('game:open-exe', exe),
+  gameSaves: (id) => ipcRenderer.invoke('game:saves', id),
+  gameCleanSave: (id) => ipcRenderer.invoke('game:clean-save', id),
+  gameCleanableSaves: () => ipcRenderer.invoke('game:cleanable-saves'),
+
+  /* ---------- 内存回收 ----------
+     返回 { ok:true, mainFreed } 或 { ok:false, error } */
+  reclaimMemory: () => ipcRenderer.invoke('app:reclaim-memory'),
+
+  /* ---------- 在线更新 ----------
+     check(opts)     → { ok, configured, current, latest, hasUpdate, notes, size, file, ... } 或 { ok:false, error }
+     download()      → { ok, file, size } 或 { ok:false, error }
+     install()       → { ok, installing:true } 或 { ok:false, error }
+     onProgress(cb)  → 返回取消订阅函数，事件 { phase:'download'|'verify'|'install', received, total, percent } */
+  appVersion: () => ipcRenderer.invoke('app:version'),
+  updateCheck: (opts) => ipcRenderer.invoke('update:check', opts || {}),
+  updateDownload: () => ipcRenderer.invoke('update:download'),
+  updateInstall: () => ipcRenderer.invoke('update:install'),
+  onUpdateProgress: (cb) => {
+    if (typeof cb !== 'function') return () => {};
+    const handler = (_e, data) => { try { cb(data || {}); } catch { /* 忽略 */ } };
+    ipcRenderer.on('update:progress', handler);
+    return () => { try { ipcRenderer.removeListener('update:progress', handler); } catch { /* 忽略 */ } };
+  },
+
+  /* ---------- 主题 ---------- */
+  setTheme: (theme) => ipcRenderer.send('app:theme', theme)
+});

@@ -1,0 +1,89 @@
+# RealSys Command Center
+
+Windows 桌面系统管理与优化工具，基于 Electron 32 构建，支持在线检查更新。
+
+- 官网：<https://dovies233.github.io/RealSys-Command-Center/>
+- 最新版本下载：<https://github.com/Dovies233/RealSys-Command-Center/releases/latest>
+- 当前版本：2.1.0（Windows x64）
+
+## 功能
+
+| 模块 | 代码位置 | 说明 |
+| --- | --- | --- |
+| 电脑概览 / 系统信息 / 监控中心 | `sysinfo.js`、`main.js` | 展示硬件与系统状态，并可一键回收内存 |
+| 一键优化 / 优化方案 | `tuneup.js`、`main.js` | 扫描并应用系统优化项，支持恢复默认 |
+| 启动项管理 | `startup.js`、`main.js` | 查看与启停开机启动项，打开启动文件夹 |
+| C 盘清理 | `diskclean.js`、`main.js` | 扫描可清理项并按需清理 |
+| 游戏中心 / 显卡加速 | `gameboost.js`、`main.js` | 游戏配置、存档清理与性能方案导出 |
+| 在线更新 | `updater.js`、`preload.js` | 自动检查新版本，用户确认后下载、校验并静默安装 |
+| 卸载与清除数据 | `main.js`、`build/installer.nsh` | 支持保留或清除用户数据后卸载 |
+
+界面位于 `app/index.html`（由主进程直接加载）。
+
+## 在线更新机制
+
+1. 程序启动约 3.5 秒后检查一次，之后每 6 小时复查；也可在设置页手动检查。
+2. 请求 `update-config.json` 中 `baseUrl` 下的 `latest.json`，与当前版本比较；有更新时仅在顶栏与设置页提示，不自动下载。
+3. 用户点击更新后，安装包下载到 `%TEMP%\realsys-updates`，并按 `latest.json` 校验文件大小与 SHA-256。
+4. 校验通过后以 `--updated /S /currentuser --force-run` 参数启动 NSIS 安装包并退出旧进程，由安装器完成替换并自动重启。
+
+当前更新源为 GitHub Releases：
+
+```
+https://github.com/Dovies233/RealSys-Command-Center/releases/latest/download/
+```
+
+该目录下的 `latest.json` 与安装包由 `tools/make-update-feed.js` 生成，需作为同一 Release 的附件上传，且该 Release 必须已发布并设为 Latest。
+
+## 目录结构
+
+```
+app/index.html            程序界面（单页）
+main.js                   主进程入口与 IPC
+preload.js                预加载脚本
+updater.js                在线更新模块
+startup.js / sysinfo.js / diskclean.js / tuneup.js / gameboost.js
+                         各功能模块
+update-config.json        客户端读取的更新源 baseUrl
+build/                    图标与 NSIS 安装器脚本
+site/                     官网模板、样式、脚本与站点配置
+tools/                    更新清单、官网构建脚本与更新说明
+index.html                官网构建产物（GitHub Pages 入口，勿直接编辑）
+package.json              脚本与 electron-builder 配置
+```
+
+## 本地开发
+
+需要 Windows x64 与 Node.js。
+
+```bash
+npm install
+npm start
+```
+
+## 打包与官网构建
+
+```bash
+# 打包 NSIS 安装包 → 生成更新清单 → 生成单文件官网（dist-site/）
+npm run dist:online
+
+# 仅生成更新清单（需已存在 dist/ 下对应安装包）
+npm run feed
+
+# 仅生成官网（读取 site/site.config.json 与 dist/latest.json）
+npm run site
+```
+
+产物说明：
+
+- `dist/RealSys-Command-Center-<版本>-setup.exe`：NSIS 安装包
+- `dist/latest.json`：版本、文件名、大小、SHA-256、发布日期与更新说明
+- `dist-site/index.html`：内联样式、脚本与图标的单文件官网，对应仓库根目录 `index.html`
+- `dist-site/update-config.json`：写入更新源 `baseUrl` 的配置副本
+
+## 发布新版本
+
+1. 修改 `package.json` 中的 `version`，并更新 `tools/update-notes.txt` 的更新说明。
+2. 执行 `npm run dist:online`。
+3. 在 GitHub 仓库新建 Release，创建与版本一致的标签（如 `v2.1.0`），上传安装包与 `latest.json`，勾选设为 Latest 后发布。
+4. 将 `dist-site/index.html` 覆盖到仓库根目录 `index.html` 并提交，GitHub Pages 会自动更新官网。
