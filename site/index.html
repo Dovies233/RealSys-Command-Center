@@ -48,7 +48,7 @@
       <div>
         <span class="eyebrow"><em>v{{VERSION}}</em>本地系统管理 · 在线更新已就绪</span>
         <h1>把电脑，<br><span class="grad">交还给流畅。</span></h1>
-        <p class="hero-lead">RealSys Command Center 把系统监控、启动项管理、C 盘清理与游戏管理收进一个本地窗口。每一条游戏识别都校验真实文件，每一次在线更新都校验安装包哈希。</p>
+        <p class="hero-lead">RealSys Command Center 把系统监控、启动项管理、磁盘检测清理与游戏管理收进一个本地窗口。C 盘系统缓存与残留清理已并入磁盘检测，选择 C 盘即可与其他分组一并勾选清理。每一条游戏识别都校验真实文件，每一次在线更新都校验安装包哈希。</p>
         <div class="hero-actions">
           <a class="btn btn-primary" href="#download">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 21h14"/></svg>
@@ -140,9 +140,9 @@
         </article>
         <article class="feature reveal">
           <div class="f-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/><path d="M9 13h6"/></svg></div>
-          <h3>C 盘清理与多盘 / U 盘检测</h3>
-          <p>程序按缓存类别整理 C 盘可清理内容，每个分类卡片都可以折叠收起，勾选状态与折叠状态在刷新后保留。无用残留分类覆盖 DirectX 着色器缓存、C 盘回收站、旧版系统升级暂存与服务临时文件；卸载残留分类只清理桌面和开始菜单中目标文件已不存在的失效快捷方式。多盘检测会自动识别本机全部本地固定磁盘与插入的 U 盘（可移动磁盘），点击磁盘卡片即可切换：显示容量、根目录文件夹与大文件排名，读取注册表列出安装在该盘的软件并调用其官方卸载程序一键卸载，同时自动检索该盘回收站、临时目录、升级暂存、Steam 缓存与长期未修改的安装包，逐项勾选、二次确认后清理，卸载后还可检查并确认删除残留文件夹。</p>
-          <span class="f-tag">多盘切换 · U 盘识别 · 逐项勾选 · 一键卸载</span>
+          <h3>磁盘检测（含 C 盘清理）与多盘 / U 盘扫描</h3>
+          <p>原「C 盘清理」已整体并入「磁盘检测」：自动识别本机全部本地固定磁盘与插入的 U 盘（可移动磁盘），点击磁盘卡片即可切换。选择 C 盘时，程序同页列出系统缓存、日志与转储、更新残留、无用残留文件（DirectX 着色器缓存、C 盘回收站、旧版系统升级暂存）及卸载后失效快捷方式等分组，每个分类卡片都可以折叠收起；这些分组与磁盘检测的已装软件、无用文件、文件夹 / 大文件占用排名共用同一套「全选可清理」「清理选中」，可以一次性勾选、二次确认后清理。软件列表读取注册表并调用其官方卸载程序一键卸载，卸载后可检查并确认删除残留文件夹；其他磁盘与 U 盘同样支持无用文件检索清理。</p>
+          <span class="f-tag">单页勾选 · 一次清理 · 多盘切换 · U 盘识别 · 一键卸载</span>
         </article>
         <article class="feature reveal">
           <div class="f-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h10"/><circle cx="17.5" cy="18" r="2.5"/></svg></div>

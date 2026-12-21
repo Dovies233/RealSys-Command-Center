@@ -616,8 +616,8 @@ ipcMain.handle('app:relaunch-admin', () => {
 
 /* ---------- 原生菜单 ---------- */
 function buildMenu() {
-  const VIEW_IDS = { '电脑概览': 'home', '监控中心': 'monitor', '系统信息': 'sys', '启动项管理': 'services', '一键优化': 'optimize', '优化方案': 'tuneup', '游戏中心': 'games', '显卡加速': 'gpu', 'C 盘清理': 'clean' };
-  const view = (v, key) => ({ label: v, accelerator: key, click: () => run(`switchView('${VIEW_IDS[v] || 'home'}')`) });
+  const VIEW_IDS = { '电脑概览': 'home', '监控中心': 'monitor', '系统信息': 'sys', '启动项管理': 'services', '一键优化': 'optimize', '优化方案': 'tuneup', '磁盘检测': 'dscan', '游戏中心': 'games', '显卡加速': 'gpu' };
+  const view = (v, key, js) => ({ label: v, accelerator: key, click: () => run(js || `switchView('${VIEW_IDS[v] || 'home'}')`) });
   const template = [
     {
       label: '文件', submenu: [
@@ -635,7 +635,7 @@ function buildMenu() {
         view('启动项管理', 'CmdOrCtrl+4'),
         view('一键优化', 'CmdOrCtrl+5'),
         view('优化方案', 'CmdOrCtrl+6'),
-        view('C 盘清理', 'CmdOrCtrl+7'),
+        view('磁盘检测（含 C 盘清理）', 'CmdOrCtrl+7', 'openCleanCenter()'),
         view('游戏中心', 'CmdOrCtrl+8'),
         view('显卡加速', 'CmdOrCtrl+9'),
         { type: 'separator' },

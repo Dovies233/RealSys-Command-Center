@@ -207,9 +207,7 @@ body.eco .bar>i,body.eco .bench-bar>i{transition:none!important}
 .banner{display:flex;gap:10px;align-items:flex-start;margin:12px auto 0;max-width:1240px;padding:10px 14px;border-radius:var(--radius);font-size:calc(11px * var(--fs,1));line-height:1.6;color:var(--muted);background:var(--soft);border:1px solid var(--line)}
 .banner .icon{color:var(--muted);margin-top:2px}
 
-/* ========== C 盘清理 ========== */
-#viewClean .kpi .bar{margin:12px 0 9px}
-/* ========== 磁盘检测（多盘 / U 盘） ========== */
+/* ========== 磁盘检测（多盘 / U 盘，含 C 盘系统清理） ========== */
 #viewDscan .kpi .bar{margin:12px 0 9px}
 .ds-drives{display:grid;grid-template-columns:repeat(auto-fill,minmax(196px,1fr));gap:10px}
 .ds-drive{position:relative;display:flex;flex-direction:column;gap:6px;padding:11px 12px;border-radius:12px;border:1px solid var(--line);background:var(--soft);cursor:pointer;text-align:left;color:var(--text);font:inherit;transition:border-color .15s,box-shadow .15s}
@@ -853,7 +851,6 @@ html[data-motion="off"] .nav-btn,html[data-motion="off"] .quick-card,html[data-m
       <button class="nav-btn" data-view="optimize"><svg class="icon"><use href="#i-bolt"/></svg><span>一键优化</span></button>
       <button class="nav-btn" data-view="tuneup"><svg class="icon"><use href="#i-gauge"/></svg><span>优化方案</span></button>
       <button class="nav-btn" data-view="services"><svg class="icon"><use href="#i-power"/></svg><span>启动项</span></button>
-      <button class="nav-btn" data-view="clean"><svg class="icon"><use href="#i-trash"/></svg><span>C 盘清理</span></button>
       <button class="nav-btn" data-view="dscan"><svg class="icon"><use href="#i-database"/></svg><span>磁盘检测</span></button>
       <div class="nav-group">进阶</div>
       <button class="nav-btn" data-view="games"><svg class="icon"><use href="#i-gamepad"/></svg><span>游戏中心</span></button>
@@ -874,7 +871,7 @@ html[data-motion="off"] .nav-btn,html[data-motion="off"] .quick-card,html[data-m
           <h1>一眼看懂，一键优化</h1>
           <p id="homeSummary">正在汇总本机状态，请稍候…</p>
           <div class="hero-actions">
-            <button class="btn primary" onclick="switchView('clean')"><svg class="icon"><use href="#i-trash"/></svg>立即清理</button>
+            <button class="btn primary" onclick="openCleanCenter()"><svg class="icon"><use href="#i-trash"/></svg>立即清理</button>
             <button class="btn" onclick="switchView('tuneup')"><svg class="icon"><use href="#i-bolt"/></svg>查看优化方案</button>
           </div>
         </div>
@@ -885,7 +882,7 @@ html[data-motion="off"] .nav-btn,html[data-motion="off"] .quick-card,html[data-m
       </div>
 
       <div class="quick-grid">
-        <div class="quick-card" onclick="switchView('clean')">
+        <div class="quick-card" onclick="openCleanCenter()">
           <div class="qicon q-violet"><svg class="icon"><use href="#i-trash"/></svg></div>
           <b>空间清理</b><small id="homeClean">正在扫描…</small><span class="qgo">去清理 →</span>
         </div>
@@ -1457,75 +1454,9 @@ html[data-motion="off"] .nav-btn,html[data-motion="off"] .quick-card,html[data-m
       </div>
     </section>
 
-    <!-- C 盘清理 -->
-    <section id="viewClean" class="view hidden">
-      <div class="panel card banner" style="margin:0"><svg class="icon"><use href="#i-info"/></svg><span>本页只清理<strong>缓存、日志、转储与残留</strong>：显卡 / 游戏缓存、DirectX 着色器缓存、临时文件与网页缓存、预读取、npm / pip / 字体缓存、事件日志、错误报告、崩溃与内核转储、已下载的更新包，以及 C 盘回收站和卸载后失效的快捷方式。文档、照片、聊天记录、存档、书签、账号密码与仍有效的快捷方式都不在清理范围；每一项都能单独勾选，没勾选的项目不会动。</span></div>
-
-      <div class="grid-4">
-        <div class="panel card kpi" style="--accent:var(--indigo)">
-          <div class="kpi-head"><span>C 盘总量</span><svg class="icon"><use href="#i-server"/></svg></div>
-          <div class="kpi-value" id="clnTotal">--</div>
-          <div class="kpi-sub mono" id="clnDiskSub">本地固定磁盘</div>
-          <div class="src">Win32_LogicalDisk C:</div>
-        </div>
-        <div class="panel card kpi" style="--accent:var(--cyan)">
-          <div class="kpi-head"><span>已用空间</span><svg class="icon"><use href="#i-chart"/></svg></div>
-          <div class="kpi-value" id="clnUsed">--</div>
-          <div class="bar"><i id="clnUsedBar" style="width:0"></i></div>
-          <div class="kpi-sub mono" id="clnUsedSub">占用比例</div>
-          <div class="src">used / total</div>
-        </div>
-        <div class="panel card kpi" style="--accent:var(--green)">
-          <div class="kpi-head"><span>可用空间</span><svg class="icon"><use href="#i-download"/></svg></div>
-          <div class="kpi-value" id="clnFree">--</div>
-          <div class="kpi-sub mono" id="clnFreeSub">清理前基线</div>
-          <div class="src">free</div>
-        </div>
-        <div class="panel card kpi" style="--accent:var(--amber)">
-          <div class="kpi-head"><span>可清理</span><svg class="icon"><use href="#i-trash"/></svg></div>
-          <div class="kpi-value" id="clnCleanable">--</div>
-          <div class="kpi-sub mono" id="clnCleanableSub">检测中…</div>
-          <div class="src">缓存 + 日志 + 转储 + 更新残留 + 卸载残留</div>
-        </div>
-      </div>
-
-      <div class="panel card">
-        <div class="toolbar">
-          <div class="cgroup-head" style="margin:0">
-            <h3 class="panel-title" style="margin:0"><svg class="icon"><use href="#i-trash"/></svg>C 盘清理清单</h3>
-            <span class="pill" id="clnAdminBadge">检测中</span>
-          </div>
-          <div class="opt-actions" style="margin:0">
-            <button class="mini" onclick="selectClean('all')"><svg class="icon"><use href="#i-check"/></svg>全选可清理</button>
-            <button class="mini" onclick="selectClean('none')">清空选择</button>
-            <button class="mini" id="clnFoldBtn" onclick="toggleAllCleanGroups()"><svg class="icon"><use href="#i-chev"/></svg>全部收起</button>
-            <button class="mini" onclick="loadCleanInfo(true)"><svg class="icon"><use href="#i-refresh"/></svg>重新扫描</button>
-            <button class="btn primary" id="clnRunBtn" onclick="requestClean()">清理选中（0 B）</button>
-          </div>
-        </div>
-        <div class="hint" id="clnHint">正在读取本机可清理项…</div>
-      </div>
-
-      <div class="confirm-bar hidden" id="clnConfirm">
-        <div class="ctext" id="clnConfirmText">确认清理？</div>
-        <div class="cact">
-          <button class="btn" onclick="cancelClean()">取消</button>
-          <button class="btn danger" id="clnConfirmBtn" onclick="confirmClean()"><svg class="icon"><use href="#i-trash"/></svg>确认清理</button>
-        </div>
-      </div>
-
-      <div id="cleanGroups" class="clean-groups" style="display:grid;gap:12px"></div>
-
-      <div class="panel card notice">
-        <b>清理口径：</b>每一项都指向固定的系统缓存 / 日志目录或可验证的残留，缓存类删除的是目录里的内容，目录本身保留，程序下次运行会自动重建。<br>
-        ① <b>显卡缓存</b>只影响首次加载速度，画质与驱动设置不变；② <b>游戏缓存</b>不含游戏本体、存档与云存档；③ <b>软件缓存</b>不含文档、聊天记录、书签、密码与登录状态，预读取与字体缓存会自动重建；④ <b>系统日志与转储</b>仅清理事件日志（应用 / 系统 / 安装，不碰 Security 安全日志）、错误报告与 .dmp 转储，清空后无法再用于排障；⑤ <b>更新残留</b>是已装更新留下的安装包副本，需要时系统会重新下载；⑥ <b>无用残留文件</b>包含 DirectX 着色器缓存、C 盘回收站、旧版系统升级暂存与服务临时文件，其中回收站清空后不可恢复，系统正在升级或回退时不要清理 $Windows.~BT / $Windows.~WS；⑦ <b>卸载后的剩余文件</b>只清理桌面 / 开始菜单中目标文件已不存在的 .lnk 快捷方式，有效快捷方式、网址快捷方式与 MSI / UWP 特殊快捷方式不会被删除。<br>
-        「Windows.old」保留旧系统用于 10 天内回退，本页只统计不删除，建议在「设置 → 系统 → 存储 → 临时文件」里由系统处理；内核转储只在确认不需要分析蓝屏时清理；标注<b>需管理员</b>的项目在普通权限下不参与清理，可用右上角「以管理员身份重启」后再清。
-      </div>
-    </section>
-
     <!-- 磁盘检测与清理（本地固定磁盘 + U 盘，全部只读检测） -->
     <section id="viewDscan" class="view hidden">
-      <div class="panel card banner" style="margin:0"><svg class="icon"><use href="#i-info"/></svg><span>本页自动识别本机所有<strong>本地固定磁盘</strong>与<strong>可移动磁盘（U 盘）</strong>：显示各盘容量与占用，按盘检索已安装软件与可清理的无用文件。软件卸载会启动它自带的官方卸载程序；清理无用文件需先勾选再二次确认。<strong>未被勾选的项目不会删除</strong>；容量与占用检测只读，不会修改磁盘文件。</span></div>
+      <div class="panel card banner" style="margin:0"><svg class="icon"><use href="#i-info"/></svg><span>本页自动识别本机所有<strong>本地固定磁盘</strong>与<strong>可移动磁盘（U 盘）</strong>：显示各盘容量与占用，按盘检索已安装软件与可清理的无用文件；选择 <strong>C 盘</strong> 时还会同时列出原「C 盘清理」的全部<strong>系统缓存、日志、更新残留与卸载残余</strong>分组，可在同一页一次性勾选并清理。软件卸载会启动它自带的官方卸载程序；清理需先勾选再二次确认。<strong>未被勾选的项目不会删除</strong>。</span></div>
 
       <div class="panel card">
         <div class="toolbar">
@@ -1538,7 +1469,7 @@ html[data-motion="off"] .nav-btn,html[data-motion="off"] .quick-card,html[data-m
           </div>
         </div>
         <div id="dsDrives" class="ds-drives" style="margin-top:12px"></div>
-        <div class="hint" id="dsDrivesHint">自动识别所有本地固定磁盘与插入的 U 盘（可移动磁盘）；点击某个磁盘即可切换并扫描它。插入或拔出 U 盘后点击「刷新磁盘列表」更新。</div>
+        <div class="hint" id="dsDrivesHint">自动识别所有本地固定磁盘与插入的 U 盘（可移动磁盘）；点击某个磁盘即可切换并扫描它，C 盘会额外加载系统缓存与残留分组。插入或拔出 U 盘后点击「刷新磁盘列表」更新。</div>
       </div>
 
       <div class="panel card">
@@ -1555,7 +1486,7 @@ html[data-motion="off"] .nav-btn,html[data-motion="off"] .quick-card,html[data-m
             <button class="mini" id="dsRescanBtn" onclick="loadDscanInfo(true)"><svg class="icon"><use href="#i-refresh"/></svg>重新检测</button>
           </div>
         </div>
-        <div class="hint" id="dsHint">选择上方磁盘后会自动检测一次；会同时读取容量、文件夹 / 大文件排名、已安装软件与无用文件，文件较多时首次可能需要几十秒。</div>
+        <div class="hint" id="dsHint">选择上方磁盘后会自动检测一次；会同时读取容量、文件夹 / 大文件排名、已安装软件与无用文件，选择 C 盘时还会读取系统缓存、日志与残留。文件较多时首次可能需要几十秒。</div>
       </div>
 
       <div class="grid-4">
@@ -1589,7 +1520,7 @@ html[data-motion="off"] .nav-btn,html[data-motion="off"] .quick-card,html[data-m
       <div id="dscanGroups" style="display:grid;gap:12px"></div>
 
       <div class="panel card notice">
-        <b>检测口径：</b>容量来自 Win32_LogicalDisk，列出全部本地固定磁盘（DriveType=3）与可移动磁盘 / U 盘（DriveType=2，以及接口类型为 USB 的磁盘）；文件夹大小按所选磁盘根目录下每个一级文件夹递归统计（跳过符号链接与重解析点，无权限读取的目录按已读取部分累计）。已安装软件来自系统注册表卸载项（InstallLocation 或卸载程序位于所选磁盘）；无用文件仅检查所选磁盘的回收站、&lt;盘符&gt;:\Temp / Tmp、旧系统升级暂存、Steam 着色器 / 下载缓存，以及根目录与下载目录中超过 180 天未修改的安装包 / 压缩包。一键卸载调用软件登记的官方卸载程序并等待其完成后自动刷新；卸载后的残留文件夹只在确认后删除。「清空回收站」只针对所选磁盘，不影响其他磁盘。
+        <b>检测与清理口径：</b>容量来自 Win32_LogicalDisk，列出全部本地固定磁盘（DriveType=3）与可移动磁盘 / U 盘（DriveType=2，以及接口类型为 USB 的磁盘）；文件夹大小按所选磁盘根目录下每个一级文件夹递归统计（跳过符号链接与重解析点，无权限读取的目录按已读取部分累计）。已安装软件来自系统注册表卸载项（InstallLocation 或卸载程序位于所选磁盘）；无用文件仅检查所选磁盘的回收站、&lt;盘符&gt;:\Temp / Tmp、旧系统升级暂存、Steam 着色器 / 下载缓存，以及根目录与下载目录中超过 180 天未修改的安装包 / 压缩包；C 盘还会列出显卡 / 游戏 / 软件缓存、系统日志与转储、更新残留、DirectX 着色器缓存、失效快捷方式等原「C 盘清理」分组，与其他分组共用同一套勾选与「清理选中」按钮。一键卸载调用软件登记的官方卸载程序并等待其完成后自动刷新；卸载后的残留文件夹只在确认后删除。「清空回收站」只针对所选磁盘，不影响其他磁盘。
       </div>
     </section>
   </main>
@@ -1753,7 +1684,6 @@ html[data-motion="off"] .nav-btn,html[data-motion="off"] .quick-card,html[data-m
           <button data-val="tuneup">优化方案</button>
           <button data-val="games">游戏中心</button>
           <button data-val="gpu">显卡加速</button>
-          <button data-val="clean">C 盘清理</button>
           <button data-val="dscan">磁盘检测</button>
         </div>
       </section>
@@ -1832,8 +1762,8 @@ function toast(msg,type){
 /* ---------- 系统信息 ---------- */
 const sysState={data:null,loading:false,error:''};
 
-/* ---------- C 盘清理 ---------- */
-const cleanState={data:null,loading:false,busy:false,error:'',sel:new Set(),collapsed:new Set(),timer:null};
+/* ---------- C 盘系统缓存与残留（原「C 盘清理」数据，已并入磁盘检测的 C 盘分组） ---------- */
+const cleanState={data:null,loading:false,busy:false,error:'',sel:new Set(),collapsed:new Set()};
 const fmtB=(n)=>Number(n)>0?fmtSize(n):'0 B';
 
 function cleanItemOf(id){
@@ -1841,30 +1771,24 @@ function cleanItemOf(id){
   for(const g of d.groups){const it=g.items.find(i=>i.id===id);if(it)return it;}
   return null;
 }
+function cleanEligible(){
+  const d=cleanState.data;if(!d)return [];
+  const out=[];d.groups.forEach(g=>g.items.forEach(i=>{if(i.cleanable)out.push(i);}));
+  return out;
+}
+function cleanActive(){return dsLetter()==='C'&&!!cleanState.data;}
 function cleanSelectedBytes(){
-  const d=cleanState.data;if(!d)return 0;
-  let s=0;
-  d.groups.forEach(g=>g.items.forEach(i=>{if(cleanState.sel.has(i.id))s+=i.bytes>0?i.bytes:0;}));
+  if(!cleanActive())return 0;
+  let s=0;cleanState.data.groups.forEach(g=>g.items.forEach(i=>{if(cleanState.sel.has(i.id))s+=i.bytes>0?i.bytes:0;}));
   return s;
 }
-function syncCleanGroupChk(g){
-  const box=document.querySelector('.cgroup[data-g="'+g.id+'"] .cgroup-head .chk');
-  if(!box)return;
-  const elig=g.items.filter(i=>i.cleanable);
-  const on=elig.filter(i=>cleanState.sel.has(i.id)).length;
-  box.classList.toggle('on',on>0&&on===elig.length);
-  box.classList.toggle('dash',on>0&&on<elig.length);
-}
-function updateCleanButton(){
-  const btn=$('clnRunBtn');if(!btn)return;
-  const size=cleanSelectedBytes();
-  btn.textContent='清理选中（'+fmtB(size)+'）';
-  btn.disabled=cleanState.sel.size===0||cleanState.busy;
+function cleanSelectedIds(){
+  if(!cleanActive())return [];
+  const ok=new Set(cleanEligible().map(i=>i.id));
+  return [...cleanState.sel].filter(id=>ok.has(id));
 }
 function pruneCleanSelection(){
-  const d=cleanState.data;if(!d)return;
-  const ok=new Set();
-  d.groups.forEach(g=>g.items.forEach(i=>{if(i.cleanable)ok.add(i.id);}));
+  const ok=new Set(cleanEligible().map(i=>i.id));
   [...cleanState.sel].forEach(id=>{if(!ok.has(id))cleanState.sel.delete(id);});
 }
 function cleanReason(it,d){
@@ -1872,16 +1796,24 @@ function cleanReason(it,d){
   if(!d.admin&&it.admin)return '需管理员';
   return '';
 }
+function syncCleanGroupChk(gid){
+  const g=(cleanState.data&&cleanState.data.groups||[]).find(x=>x.id===gid);if(!g)return;
+  const box=document.querySelector('#dscanGroups .cgroup[data-g="cln-'+gid+'"] .cgroup-head .chk');if(!box)return;
+  const elig=g.items.filter(i=>i.cleanable);
+  const on=elig.filter(i=>cleanState.sel.has(i.id)).length;
+  box.classList.toggle('on',on>0&&on===elig.length);
+  box.classList.toggle('dash',on>0&&on<elig.length);
+}
 function cleanCard(g){
   const d=cleanState.data;
+  const key='cln-'+g.id;
   const card=document.createElement('div');
-  card.className='panel card cgroup'+(cleanState.collapsed.has(g.id)?' collapsed':'');
-  card.dataset.g=g.id;
+  card.className='panel card cgroup'+(cleanState.collapsed.has(key)?' collapsed':'');
+  card.dataset.g=key;
 
   const head=document.createElement('div');head.className='cgroup-head';
-  head.setAttribute('role','button');
-  head.setAttribute('tabindex','0');
-  head.setAttribute('aria-expanded',String(!cleanState.collapsed.has(g.id)));
+  head.setAttribute('role','button');head.setAttribute('tabindex','0');
+  head.setAttribute('aria-expanded',String(!cleanState.collapsed.has(key)));
   head.title='点击展开 / 收起该类选项';
   head.onclick=()=>toggleCleanCollapse(g.id);
   head.onkeydown=(e)=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();toggleCleanCollapse(g.id);}};
@@ -1937,7 +1869,9 @@ function cleanCard(g){
     if(it.cleanable){
       row.setAttribute('role','checkbox');
       row.setAttribute('aria-checked',String(on));
+      row.tabIndex=0;
       row.onclick=()=>toggleCleanItem(it.id);
+      row.onkeydown=(e)=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();toggleCleanItem(it.id);}};
     }
     list.appendChild(row);
   });
@@ -1959,91 +1893,25 @@ function cleanCard(g){
   return card;
 }
 function toggleCleanCollapse(gid){
-  if(cleanState.collapsed.has(gid))cleanState.collapsed.delete(gid);else cleanState.collapsed.add(gid);
-  const card=document.querySelector('.cgroup[data-g="'+gid+'"]');
+  const key='cln-'+gid;
+  if(cleanState.collapsed.has(key))cleanState.collapsed.delete(key);else cleanState.collapsed.add(key);
+  const card=document.querySelector('#dscanGroups .cgroup[data-g="'+key+'"]');
   if(card){
-    const collapsed=cleanState.collapsed.has(gid);
+    const collapsed=cleanState.collapsed.has(key);
     card.classList.toggle('collapsed',collapsed);
     const head=card.querySelector('.cgroup-head');
     if(head)head.setAttribute('aria-expanded',String(!collapsed));
   }
-  syncCleanFoldBtn();
-}
-function syncCleanFoldBtn(){
-  const btn=$('clnFoldBtn');if(!btn)return;
-  const groups=(cleanState.data&&cleanState.data.groups)||[];
-  const allCollapsed=groups.length>0&&groups.every(g=>cleanState.collapsed.has(g.id));
-  btn.innerHTML='<svg class="icon"><use href="#i-chev"/></svg>'+(allCollapsed?'全部展开':'全部收起');
-}
-function toggleAllCleanGroups(){
-  const groups=(cleanState.data&&cleanState.data.groups)||[];
-  if(!groups.length)return;
-  const allCollapsed=groups.every(g=>cleanState.collapsed.has(g.id));
-  if(allCollapsed)cleanState.collapsed.clear();
-  else groups.forEach(g=>cleanState.collapsed.add(g.id));
-  renderClean();
-}
-function renderClean(){
-  const d=cleanState.data;
-  const badge=$('clnAdminBadge');
-  if(d){
-    const pct=d.disk.total?Math.min(100,d.disk.used/d.disk.total*100):0;
-    setText('clnTotal',fmtSize(d.disk.total));
-    setText('clnUsed',fmtSize(d.disk.used));
-    setText('clnUsedSub',pct.toFixed(1)+'% 已用');
-    setWidth('clnUsedBar',pct);
-    setText('clnFree',fmtSize(d.disk.free));
-    setText('clnFreeSub','清理前基线');
-    setText('clnCleanable',fmtB(d.cleanable));
-    setText('clnCleanableSub',d.groups.filter(g=>g.cleanable>0).length+' 类 · 全部可清理 '+fmtB(d.total));
-    if(badge){badge.textContent=d.admin?'管理员权限':'标准权限';}
-  }else if(badge){
-    badge.textContent=cleanState.loading?'扫描中…':'未读取';
-  }
-  const box=$('cleanGroups');if(!box)return;
-  if(cleanState.error){
-    box.replaceChildren();
-    setText('clnHint','读取失败：'+cleanState.error);
-    updateCleanButton();
-    return;
-  }
-  if(!d){
-    box.replaceChildren();
-    setText('clnHint',cleanState.loading?'正在扫描缓存与残留位置，第一次约 3–20 秒…':'尚未读取清理清单');
-    updateCleanButton();
-    return;
-  }
-  box.replaceChildren(...d.groups.map(cleanCard));
-  const total=d.groups.reduce((s,g)=>s+g.items.length,0);
-  const elig=d.groups.reduce((s,g)=>s+g.items.filter(i=>i.cleanable).length,0);
-  setText('clnHint','共 '+total+' 个位置、'+elig+' 项可清理；勾选后点「清理选中」，未勾选的项目不会动。点击分类标题可收起 / 展开该类选项。');
-  syncCleanFoldBtn();
-  updateCleanButton();
-}
-async function loadCleanInfo(manual){
-  if(cleanState.loading||cleanState.busy)return;
-  if(!desktopApi||typeof desktopApi.diskScan!=='function'){
-    cleanState.error='当前环境不支持读取磁盘缓存';renderClean();return;
-  }
-  cleanState.loading=true;cleanState.error='';
-  renderClean();
-  try{
-    const r=await desktopApi.diskScan();
-    if(r&&r.ok){cleanState.data=r.data;pruneCleanSelection();addLog('[CLEAN] Cache scan: '+((r.data.cleanable||0)/1048576).toFixed(1)+' MB','info');}
-    else cleanState.error=(r&&r.error)||'扫描失败';
-  }catch(e){cleanState.error=String((e&&e.message)||e);}
-  cleanState.loading=false;
-  renderClean();
-  if(manual&&!cleanState.error)toast('清理清单已更新','success');
+  syncDscanFoldBtn();
 }
 function toggleCleanItem(id){
   const it=cleanItemOf(id);if(!it||!it.cleanable)return;
   if(cleanState.sel.has(id))cleanState.sel.delete(id);else cleanState.sel.add(id);
-  const row=document.querySelector('.citem[data-id="'+id+'"]');
+  const row=document.querySelector('#dscanGroups .citem[data-id="'+id+'"]');
   if(row){row.classList.toggle('on',cleanState.sel.has(id));row.setAttribute('aria-checked',String(cleanState.sel.has(id)));}
   const g=cleanState.data.groups.find(x=>x.items.some(i=>i.id===id));
-  if(g)syncCleanGroupChk(g);
-  updateCleanButton();
+  if(g)syncCleanGroupChk(g.id);
+  updateDscanCleanBtn();
 }
 function toggleCleanGroup(gid){
   const d=cleanState.data;if(!d)return;
@@ -2052,62 +1920,30 @@ function toggleCleanGroup(gid){
   const allOn=elig.length>0&&elig.every(i=>cleanState.sel.has(i.id));
   elig.forEach(i=>{if(allOn)cleanState.sel.delete(i.id);else cleanState.sel.add(i.id);});
   elig.forEach(i=>{
-    const row=document.querySelector('.citem[data-id="'+i.id+'"]');
+    const row=document.querySelector('#dscanGroups .citem[data-id="'+i.id+'"]');
     if(row){row.classList.toggle('on',cleanState.sel.has(i.id));row.setAttribute('aria-checked',String(cleanState.sel.has(i.id)));}
   });
-  syncCleanGroupChk(g);
-  updateCleanButton();
+  syncCleanGroupChk(gid);
+  updateDscanCleanBtn();
 }
-function selectClean(mode){
-  const d=cleanState.data;if(!d)return;
-  cleanState.sel.clear();
-  if(mode==='all')d.groups.forEach(g=>g.items.forEach(i=>{if(i.cleanable)cleanState.sel.add(i.id);}));
-  renderClean();
-  if(mode==='all')toast('已勾选 '+cleanState.sel.size+' 项，可清理 '+fmtB(cleanSelectedBytes()),'info');
-}
-function requestClean(){
-  if(!cleanState.sel.size){toast('请先勾选要清理的项目','error');return;}
-  const size=cleanSelectedBytes();
-  const box=$('clnConfirm');if(!box)return;
-  $('clnConfirmText').innerHTML='将清理 <b>'+cleanState.sel.size+' 项</b>，预计释放 <b>'+fmtB(size)+'</b>。删除后不能恢复；缓存类项目会由程序或系统按需重建。';
-  box.classList.remove('hidden');
-  if(cleanState.timer)clearTimeout(cleanState.timer);
-  cleanState.timer=setTimeout(cancelClean,15000);
-  box.scrollIntoView({block:'nearest',behavior:'smooth'});
-}
-function cancelClean(){
-  const box=$('clnConfirm');if(box)box.classList.add('hidden');
-  if(cleanState.timer){clearTimeout(cleanState.timer);cleanState.timer=null;}
-}
-async function confirmClean(){
-  const ids=[...cleanState.sel];
-  if(!ids.length){cancelClean();return;}
-  if(cleanState.busy)return;
-  if(!desktopApi||typeof desktopApi.diskClean!=='function'){toast('当前环境不支持清理','error');return;}
-  const btn=$('clnConfirmBtn');
-  cleanState.busy=true;
-  if(btn){btn.disabled=true;btn.textContent='清理中…';}
-  updateCleanButton();
-  try{
-    const r=await desktopApi.diskClean(ids);
-    if(r&&r.ok){
-      cleanState.sel.clear();
-      cleanState.busy=false;
-      await loadCleanInfo();
-      addLog('[CLEAN] Freed '+(r.freed/1048576).toFixed(1)+' MB · failed files '+r.failed,'success');
-      setText('clnHint','上次清理释放 '+fmtB(r.freed)+(r.failed?'；'+r.failed+' 个文件正被占用，已跳过（关闭对应程序后可再清一次）':''));
-      toast('已释放 '+fmtB(r.freed)+(r.failed?'，部分文件被占用跳过':'')+(r.needsAdmin?'；系统项需管理员权限':''),'success');
-    }else{
-      cleanState.busy=false;
-      toast((r&&r.error)||'清理失败','error');
-    }
-  }catch(e){
-    cleanState.busy=false;
-    toast(String((e&&e.message)||e),'error');
+async function loadCleanInfo(manual){
+  if(cleanState.loading||cleanState.busy)return false;
+  if(!desktopApi||typeof desktopApi.diskScan!=='function'){
+    cleanState.error='当前环境不支持读取磁盘缓存';
+    if(state.view==='home')updateHome();
+    return false;
   }
-  if(btn){btn.disabled=false;btn.textContent='确认清理';}
-  cancelClean();
-  updateCleanButton();
+  cleanState.loading=true;cleanState.error='';
+  try{
+    const r=await desktopApi.diskScan();
+    if(r&&r.ok){cleanState.data=r.data;pruneCleanSelection();addLog('[CLEAN] Cache scan: '+((r.data.cleanable||0)/1048576).toFixed(1)+' MB','info');}
+    else cleanState.error=(r&&r.error)||'扫描失败';
+  }catch(e){cleanState.error=String((e&&e.message)||e);}
+  cleanState.loading=false;
+  if(manual&&!cleanState.error)toast('C 盘系统缓存与残留清单已更新','success');
+  if(state.view==='home')updateHome();
+  else if(state.view==='dscan'&&dsLetter()==='C')renderDscan();
+  return !cleanState.error;
 }
 
 /* ---------- 多磁盘检测、已装软件一键卸载、无用文件清理（固定磁盘 + U 盘） ---------- */
@@ -2117,7 +1953,8 @@ const dscanState={
   apps:null,appsLoading:false,appsError:'',
   junk:null,junkLoading:false,junkError:'',
   sel:new Set(),collapsed:new Set(),leftovers:[],
-  uninstalling:null,pollTimer:null,pendingUn:null,pendingLeft:null
+  uninstalling:null,pollTimer:null,pendingUn:null,pendingLeft:null,
+  pendingLetter:'',cleaning:false
 };
 const DSCAN_GROUPS=[['apps','i-server'],['junk','i-trash'],['oldfiles','i-download'],['folders','i-server'],['files','i-database']];
 function dsLetter(){return String(dscanState.letter||'D').toUpperCase().replace(/[^A-Z]/g,'')||'D';}
@@ -2125,6 +1962,18 @@ function dsLetterKind(){return dscanState.letterKind||'fixed';}
 function dsDriveLabel(L){const k=dsLetterKind();return k==='usb'?(L+' 盘（U 盘）'):(k==='removable'?(L+' 盘（可移动磁盘）'):(L+' 盘'));}
 function dsLabel(){return dsDriveLabel(dsLetter());}
 function dsLeftovers(){return dscanState.leftovers.filter(x=>String(x.letter||'').toUpperCase()===dsLetter());}
+function dsCleanPaths(){
+  const s=new Set();
+  if(dsLetter()!=='C'||!cleanState.data)return s;
+  cleanState.data.groups.forEach(g=>g.items.forEach(i=>{if(i.exists&&i.path)s.add(String(i.path).toLowerCase().replace(/[\\/]+$/,''));}));
+  return s;
+}
+function dsJunkItems(){
+  const all=(dscanState.junk&&dscanState.junk.items)||[];
+  if(dsLetter()!=='C'||!cleanState.data)return all;
+  const dup=dsCleanPaths();
+  return all.filter(x=>!dup.has(String(x.path||'').toLowerCase().replace(/[\\/]+$/,'')));
+}
 function dsHintEl(text){const d=document.createElement('div');d.className='hint';d.textContent=text;return d;}
 function renderDscanDrives(){
   const box=$('dsDrives');if(!box)return;
@@ -2188,7 +2037,11 @@ async function loadDscanDrives(manual){
         total:Number(d.total)||0,free:Number(d.free)||0,used:Number(d.used)||Math.max(0,(Number(d.total)||0)-(Number(d.free)||0))
       })).filter(d=>/^[A-Z]:$/.test(d.letter));
       const cur=dsLetter()+':';
-      let pick=dscanState.drives.find(d=>d.letter===cur);
+      let pick=null;
+      const want=String(dscanState.pendingLetter||'').toUpperCase().replace(/[^A-Z]/g,'');
+      dscanState.pendingLetter='';
+      if(want)pick=dscanState.drives.find(d=>d.letter===want+':')||null;
+      if(!pick)pick=dscanState.drives.find(d=>d.letter===cur);
       const changed=!pick||!dscanState.data;
       if(!pick){
         pick=dscanState.drives.find(d=>d.letter==='D:')||dscanState.drives.find(d=>d.kind==='fixed'&&d.letter!=='C:')||dscanState.drives.find(d=>d.kind==='fixed')||dscanState.drives[0];
@@ -2199,17 +2052,17 @@ async function loadDscanDrives(manual){
         const nextL=pick.letter.replace(':','');
         if(nextL!==dsLetter()||changed){selectDscanDrive(pick.letter,true);}
         else renderDscan();
-      }else{
-        dscanState.data=null;dscanState.error='';renderDscan();
+      }      else{
+        dscanState.data=null;dscanState.error='';dscanState.pendingLetter='';renderDscan();
       }
       if(manual)toast(dscanState.drives.length?('已识别到 '+dscanState.drives.length+' 个磁盘'):'未识别到可用磁盘','success');
     }else{
       dscanState.drivesError=(r&&r.error)||'读取磁盘列表失败';
-      dscanState.drivesLoading=false;renderDscanDrives();renderDscan();
+      dscanState.drivesLoading=false;dscanState.pendingLetter='';renderDscanDrives();renderDscan();
     }
   }catch(e){
     dscanState.drivesError=String((e&&e.message)||e);
-    dscanState.drivesLoading=false;renderDscanDrives();renderDscan();
+    dscanState.drivesLoading=false;dscanState.pendingLetter='';renderDscanDrives();renderDscan();
   }
 }
 function resetDscanDriveState(){
@@ -2218,7 +2071,8 @@ function resetDscanDriveState(){
   dscanState.apps=null;dscanState.appsLoading=false;dscanState.appsError='';
   dscanState.junk=null;dscanState.junkLoading=false;dscanState.junkError='';
   dscanState.sel.clear();dscanState.collapsed.clear();
-  dscanState.uninstalling=null;dscanState.pendingUn=null;dscanState.pendingLeft=null;
+  cleanState.sel.clear();cleanState.collapsed.clear();
+  dscanState.uninstalling=null;dscanState.pendingUn=null;dscanState.pendingLeft=null;dscanState.cleaning=false;
 }
 function selectDscanDrive(letter,force){
   const L=String(letter||'D').toUpperCase().replace(/[^A-Z]/g,'')||'D';
@@ -2298,29 +2152,40 @@ function dscanCard(key,title,icon,rows,kind){
   return shell.card;
 }
 function dscanValidSelectionIds(){
-  const items=(dscanState.junk&&dscanState.junk.items)||[];
+  const items=dsJunkItems();
   return new Set(items.filter(x=>!x.protected&&x.mode!=='protected').map(x=>x.id));
 }
 function pruneDscanSelection(){
   const ok=dscanValidSelectionIds();
   [...dscanState.sel].forEach(id=>{if(!ok.has(id))dscanState.sel.delete(id);});
+  pruneCleanSelection();
+}
+function dscanSelectedJunkIds(){
+  const ok=dscanValidSelectionIds();
+  return [...dscanState.sel].filter(id=>ok.has(id));
 }
 function dscanSelectedBytes(){
-  const items=(dscanState.junk&&dscanState.junk.items)||[];
-  return items.reduce((s,x)=>s+(dscanState.sel.has(x.id)?(x.bytes||0):0),0);
+  const items=dsJunkItems();
+  let s=items.reduce((a,x)=>a+(dscanState.sel.has(x.id)?(x.bytes||0):0),0);
+  s+=cleanSelectedBytes();
+  return s;
 }
+function dscanSelectedCount(){return dscanSelectedJunkIds().length+cleanSelectedIds().length;}
 function updateDscanCleanBtn(){
   const btn=$('dsCleanBtn');if(!btn)return;
-  const n=dscanState.sel.size,size=dscanSelectedBytes();
+  const n=dscanSelectedCount(),size=dscanSelectedBytes();
   btn.innerHTML='<svg class="icon"><use href="#i-trash"/></svg>清理选中（'+fmtB(size)+'）';
-  btn.disabled=!n;
+  btn.disabled=!n||dscanState.cleaning;
 }
 function selectDscanJunk(mode){
-  const ok=dscanValidSelectionIds();
-  if(mode==='all')ok.forEach(id=>dscanState.sel.add(id));
-  else dscanState.sel.clear();
+  if(mode==='all'){
+    dscanValidSelectionIds().forEach(id=>dscanState.sel.add(id));
+    if(dsLetter()==='C')cleanEligible().forEach(i=>cleanState.sel.add(i.id));
+  }else{
+    dscanState.sel.clear();cleanState.sel.clear();
+  }
   renderDscan();
-  if(mode==='all'&&ok.size)toast('已勾选 '+ok.size+' 项，可清理 '+fmtB(dscanSelectedBytes()),'info');
+  if(mode==='all'&&dscanSelectedCount())toast('已勾选 '+dscanSelectedCount()+' 项，可清理 '+fmtB(dscanSelectedBytes()),'info');
 }
 function toggleDscanJunkItem(id){
   const items=(dscanState.junk&&dscanState.junk.items)||[];
@@ -2394,7 +2259,7 @@ function dscanAppsCard(){
 }
 function dscanJunkCard(key,title,icon,desc,emptyText){
   const st=dscanState;
-  const all=(st.junk&&st.junk.items)||[];
+  const all=dsJunkItems();
   const items=all.filter(x=>x.cat===key);
   const sum=items.reduce((s,x)=>s+(x.protected?0:(x.bytes||0)),0);
   const loading=st.junkLoading&&!st.junk;
@@ -2444,18 +2309,30 @@ function toggleDscanCollapse(key){
   }
   syncDscanFoldBtn();
 }
+function dscanFoldKeys(){
+  const keys=DSCAN_GROUPS.map(g=>g[0]);
+  if(dsLetter()==='C'&&cleanState.data)(cleanState.data.groups||[]).forEach(g=>keys.push('cln-'+g.id));
+  return keys;
+}
+function dscanCollapsedOf(key){return key.indexOf('cln-')===0?cleanState.collapsed.has(key):dscanState.collapsed.has(key);}
 function syncDscanFoldBtn(){
   const btn=$('dsFoldBtn');if(!btn)return;
   const ready=!!(dscanState.data&&dscanState.data.drive&&dscanState.data.drive.exists);
-  const allCollapsed=DSCAN_GROUPS.every(g=>dscanState.collapsed.has(g[0]));
+  const keys=dscanFoldKeys();
+  const allCollapsed=keys.length>0&&keys.every(dscanCollapsedOf);
   btn.innerHTML='<svg class="icon"><use href="#i-chev"/></svg>'+(allCollapsed?'全部展开':'全部收起');
   btn.disabled=!ready;
 }
 function toggleAllDscanGroups(){
   const ready=!!(dscanState.data&&dscanState.data.drive&&dscanState.data.drive.exists);
   if(!ready)return;
-  const allCollapsed=DSCAN_GROUPS.every(g=>dscanState.collapsed.has(g[0]));
-  if(allCollapsed)dscanState.collapsed.clear();else DSCAN_GROUPS.forEach(g=>dscanState.collapsed.add(g[0]));
+  const keys=dscanFoldKeys();
+  const allCollapsed=keys.length>0&&keys.every(dscanCollapsedOf);
+  dscanState.collapsed.clear();cleanState.collapsed.clear();
+  if(!allCollapsed){
+    DSCAN_GROUPS.forEach(g=>dscanState.collapsed.add(g[0]));
+    if(dsLetter()==='C'&&cleanState.data)(cleanState.data.groups||[]).forEach(g=>cleanState.collapsed.add('cln-'+g.id));
+  }
   renderDscan();
 }
 function applyDriveTotals(t,letter){
@@ -2468,6 +2345,24 @@ function applyDriveTotals(t,letter){
     d.total=t.total;d.free=t.free;d.used=Math.max(0,t.total-t.free);
   }
   renderDscanDrives();
+}
+function dscanCleanSection(){
+  const out=[];
+  const card=document.createElement('div');card.className='panel card';
+  const head=document.createElement('div');head.className='cgroup-head';head.style.cursor='default';head.style.marginBottom='0';
+  const t=document.createElement('h3');t.className='panel-title';t.style.margin='0';
+  t.innerHTML='<svg class="icon"><use href="#i-trash"/></svg>C 盘系统缓存与残留（原「C 盘清理」已并入）';
+  const d=cleanState.data;
+  const pill=document.createElement('span');pill.className='pill';
+  pill.textContent=cleanState.loading&&!d?'扫描中…':(d?('可清理 '+fmtB(d.cleanable)+' · 共 '+d.groups.reduce((s,g)=>s+g.items.length,0)+' 个位置'):'未读取');
+  head.append(t,pill);card.appendChild(head);
+  const h=document.createElement('div');h.className='hint';
+  h.textContent=cleanState.error&&!d?('读取失败：'+cleanState.error+'；可点击上方「重新检测」重试。')
+    :(d?'包含显卡 / 游戏 / 软件缓存、系统日志与转储、系统更新残留、无用残留文件与卸载后的剩余文件；这些分组与其他分组共用同一套「全选可清理」「清理选中」，可以一次性勾选并清理。':'正在扫描 C 盘系统缓存、日志与残留位置，第一次约 3–20 秒…');
+  card.appendChild(h);
+  out.push(card);
+  if(d&&(cleanState.data.groups||[]).length)(cleanState.data.groups||[]).forEach(g=>out.push(cleanCard(g)));
+  return out;
 }
 function renderDscan(){
   const d=dscanState.data;
@@ -2517,7 +2412,7 @@ function renderDscan(){
   }
   if(!d){
     box.replaceChildren();
-    setText('dsHint',dscanState.loading?('正在检测 '+lbl+'…首次扫描需要遍历该盘文件并检索已装软件 / 无用文件，请稍候。'):('尚未检测 '+lbl+'，点击「重新检测」开始。'));
+    setText('dsHint',dscanState.loading?('正在检测 '+lbl+'…首次扫描需要遍历该盘文件并检索已装软件 / 无用文件'+(L==='C'?'、系统缓存与残留':'')+'，请稍候。'):('尚未检测 '+lbl+'，点击「重新检测」开始。'));
     syncDscanFoldBtn();updateDscanCleanBtn();
     return;
   }
@@ -2534,8 +2429,9 @@ function renderDscan(){
   const folders=d.folders||[],files=d.files||[];
   const nodes=[];
   if(dsLeftovers().length)nodes.push(dscanLeftoversCard());
+  nodes.push(dscanAppsCard());
+  if(L==='C')nodes.push(...dscanCleanSection());
   nodes.push(
-    dscanAppsCard(),
     dscanJunkCard('junk',lbl+'无用文件（自动检索）','i-trash','自动检索 '+lbl+' 回收站、临时目录、旧系统升级暂存与 Steam 着色器 / 下载缓存等可丢弃或可再生成的内容；每项可单独勾选，未勾选不会动。「'+lbl+'回收站」只清空该盘回收站（不影响其他磁盘）。',lbl+' 未检测到回收站、临时目录、升级暂存或 Steam 缓存等无用文件。'),
     dscanJunkCard('oldfiles','长期未修改的安装包 / 压缩包','i-download','位于 '+lbl+' 根目录及 Downloads / 下载 / 安装包 / 软件安装包 目录、超过 180 天未修改的安装包与压缩包；仅作为候选列出，默认不勾选，请确认不再需要后再清理。','未发现超过 180 天未修改的安装包或压缩包。'),
     dscanCard('folders',lbl+'文件夹占用（按大小排序，前 '+folders.length+' 个）','i-server',folders,'folders'),
@@ -2543,11 +2439,12 @@ function renderDscan(){
   );
   box.replaceChildren(...nodes);
   const appsCount=(dscanState.apps&&dscanState.apps.length)||0;
-  const junkItems=((dscanState.junk&&dscanState.junk.items)||[]).filter(x=>x.cat==='junk'&&!x.protected);
+  const junkItems=dsJunkItems().filter(x=>x.cat==='junk'&&!x.protected);
   const junkBytes=junkItems.reduce((s,x)=>s+(x.bytes||0),0);
   let tail='';
   if(!dscanState.appsError)tail+='；已安装软件 '+appsCount+' 款';
   if(!dscanState.junkError)tail+='、无用文件 '+junkItems.length+' 项（约 '+fmtB(junkBytes)+'）';
+  if(L==='C'&&cleanState.data&&!cleanState.error)tail+='、系统缓存与残留可清理 '+fmtB(cleanState.data.cleanable)+'（'+(cleanState.data.groups||[]).filter(g=>g.cleanable>0).length+' 类）';
   setText('dsHint','检测完成：'+lbl+'共 '+fmtSize(drv.total)+'，已用 '+fmtSize(drv.used)+'，可用 '+fmtSize(drv.free)+'；根目录有 '+(d.folderCount||0)+' 个文件夹、'+(d.fileCount||0)+' 个文件'+tail+'。点击分组标题可收起 / 展开。');
   syncDscanFoldBtn();
   updateDscanCleanBtn();
@@ -2612,18 +2509,33 @@ async function loadDscanInfo(manual){
     dscanState.error='当前环境不支持磁盘检测（请在桌面程序中使用）';renderDscan();return;
   }
   const L=dsLetter(),lbl=dsLabel();
+  const seq=(dscanState.seq||0)+1;dscanState.seq=seq;
+  const catchR=(e)=>({ok:false,error:String((e&&e.message)||e)});
   dscanState.loading=true;dscanState.error='';dscanState.appsError='';dscanState.junkError='';
   dscanState.appsLoading=true;dscanState.junkLoading=true;
+  let cleanReq=null;
+  if(L==='C'){
+    cleanState.loading=true;cleanState.error='';
+    cleanReq=(typeof desktopApi.diskScan==='function')?desktopApi.diskScan().catch(catchR):Promise.resolve({ok:false,error:'当前环境不支持读取磁盘缓存'});
+  }
   renderDscan();
   if(manual)toast('正在检测 '+lbl+'…','info');
   try{
-    const catchR=(e)=>({ok:false,error:String((e&&e.message)||e)});
-    const [r,ra,rj]=await Promise.all([
+    const [r,ra,rj,rc]=await Promise.all([
       desktopApi.driveScan(L).catch(catchR),
       typeof desktopApi.driveApps==='function'?desktopApi.driveApps(L).catch(catchR):Promise.resolve({ok:false,error:'当前环境不支持'}),
-      typeof desktopApi.driveJunk==='function'?desktopApi.driveJunk(L).catch(catchR):Promise.resolve({ok:false,error:'当前环境不支持'})
+      typeof desktopApi.driveJunk==='function'?desktopApi.driveJunk(L).catch(catchR):Promise.resolve({ok:false,error:'当前环境不支持'}),
+      cleanReq||Promise.resolve(null)
     ]);
-    if(dsLetter()!==L)return;
+    if(rc!==null&&seq===dscanState.seq){
+      if(rc&&rc.ok){
+        cleanState.data=rc.data;
+        addLog('[CLEAN] Cache scan: '+(((rc.data&&rc.data.cleanable)||0)/1048576).toFixed(1)+' MB','info');
+      }else cleanState.error=(rc&&rc.error)||'缓存扫描失败';
+      cleanState.loading=false;
+      pruneCleanSelection();
+    }
+    if(seq!==dscanState.seq||dsLetter()!==L)return;
     if(r&&r.ok){
       dscanState.data=r.data;
       const gb=r.data&&r.data.drive&&r.data.drive.exists?((r.data.drive.used||0)/1073741824).toFixed(1):'0';
@@ -2634,7 +2546,8 @@ async function loadDscanInfo(manual){
     if(rj&&rj.ok)dscanState.junk=rj.data;
     else dscanState.junkError=(rj&&rj.error)||'检索无用文件失败';
   }catch(e){
-    if(dsLetter()!==L)return;
+    if(L==='C'&&seq===dscanState.seq)cleanState.loading=false;
+    if(seq!==dscanState.seq||dsLetter()!==L)return;
     dscanState.error=String((e&&e.message)||e);
   }
   dscanState.loading=false;dscanState.appsLoading=false;dscanState.junkLoading=false;
@@ -2646,19 +2559,32 @@ async function loadDscanInfo(manual){
 }
 async function refreshDscanExtras(){
   const L=dsLetter();
+  const catchR=(e)=>({ok:false,error:String((e&&e.message)||e)});
   dscanState.appsLoading=true;dscanState.junkLoading=true;
+  let cleanReq=null;
+  if(L==='C'){
+    cleanState.loading=true;cleanState.error='';
+    cleanReq=(typeof desktopApi.diskScan==='function')?desktopApi.diskScan().catch(catchR):Promise.resolve({ok:false,error:'当前环境不支持读取磁盘缓存'});
+  }
   try{
-    const catchR=(e)=>({ok:false,error:String((e&&e.message)||e)});
-    const [ra,rj]=await Promise.all([
+    const [ra,rj,rc]=await Promise.all([
       typeof desktopApi.driveApps==='function'?desktopApi.driveApps(L).catch(catchR):Promise.resolve({ok:false,error:'当前环境不支持'}),
-      typeof desktopApi.driveJunk==='function'?desktopApi.driveJunk(L).catch(catchR):Promise.resolve({ok:false,error:'当前环境不支持'})
+      typeof desktopApi.driveJunk==='function'?desktopApi.driveJunk(L).catch(catchR):Promise.resolve({ok:false,error:'当前环境不支持'}),
+      cleanReq||Promise.resolve(null)
     ]);
+    if(rc!==null){
+      if(rc&&rc.ok){cleanState.data=rc.data;cleanState.error='';}
+      else cleanState.error=(rc&&rc.error)||'缓存扫描失败';
+      cleanState.loading=false;
+      pruneCleanSelection();
+    }
     if(dsLetter()!==L)return;
     if(ra&&ra.ok){dscanState.apps=(ra.data&&ra.data.apps)||[];dscanState.appsError='';}
     else dscanState.appsError=(ra&&ra.error)||'检索已安装软件失败';
     if(rj&&rj.ok){dscanState.junk=rj.data;dscanState.junkError='';}
     else dscanState.junkError=(rj&&rj.error)||'检索无用文件失败';
   }catch(e){
+    if(L==='C')cleanState.loading=false;
     if(dsLetter()!==L)return;
     dscanState.appsError=String((e&&e.message)||e);dscanState.junkError=String((e&&e.message)||e);
   }
@@ -2705,18 +2631,24 @@ async function confirmUninstall(){
 }
 /* 无用文件清理确认与执行 */
 function requestDscanClean(){
-  const ids=[...dscanState.sel];
-  if(!ids.length){toast('请先勾选要清理的项目','error');return;}
+  const junkIds=dscanSelectedJunkIds();
+  const cleanIds=dsLetter()==='C'?cleanSelectedIds():[];
+  if(!junkIds.length&&!cleanIds.length){toast('请先勾选要清理的项目','error');return;}
   const lbl=dsLabel();
-  const items=((dscanState.junk&&dscanState.junk.items)||[]).filter(x=>dscanState.sel.has(x.id));
-  const bytes=items.reduce((s,x)=>s+(x.bytes||0),0);
-  const hasRecycle=items.some(x=>x.mode==='driveRecycle');
-  setText('dsCleanTitle','确认清理 '+lbl+' 无用文件');
+  const junkItems=dsJunkItems().filter(x=>junkIds.includes(x.id));
+  const cleanItems=((cleanState.data&&cleanState.data.groups)||[]).reduce((a,g)=>a.concat(g.items),[]).filter(x=>cleanIds.includes(x.id));
+  const bytes=junkItems.reduce((s,x)=>s+(x.bytes||0),0)+cleanItems.reduce((s,x)=>s+(x.bytes||0),0);
+  const hasRecycle=junkItems.some(x=>x.mode==='driveRecycle')||cleanItems.some(x=>x.mode==='recycle');
+  const total=junkIds.length+cleanIds.length;
+  const parts=[];
+  if(cleanIds.length)parts.push('C 盘系统缓存与残留 '+cleanIds.length+' 项');
+  if(junkIds.length)parts.push(lbl+'无用 / 长期未修改文件 '+junkIds.length+' 项');
+  setText('dsCleanTitle','确认清理 '+lbl+' 选中项');
   const box=$('dsCleanText');
   if(box){
-    box.innerHTML='将删除 <b>'+ids.length+' 项</b>，预计释放 <b>'+fmtB(bytes)+'</b>。'
+    box.innerHTML='将清理 <b>'+total+' 项</b>（'+parts.join(' + ')+'），预计释放 <b>'+fmtB(bytes)+'</b>。'
       +(hasRecycle?('<br>其中包含<b>清空 '+esc(lbl)+'回收站</b>（仅清空该磁盘的回收站，不影响其他磁盘）。'):'')
-      +'<br>清理后不可恢复；Steam 着色器缓存等可再生成内容会在使用时重新生成。';
+      +'<br>清理后不可恢复；缓存类项目会在程序或系统再次使用时自动重建，未勾选的项目不会动。';
   }
   const btn=$('dsCleanOk');if(btn){btn.disabled=false;btn.innerHTML='<svg class="icon"><use href="#i-trash"/></svg>确认清理';}
   const m=$('dsCleanModal');if(m)m.classList.remove('hidden');
@@ -2725,27 +2657,46 @@ function cancelDscanClean(){
   const m=$('dsCleanModal');if(m)m.classList.add('hidden');
 }
 async function confirmDscanClean(){
-  const ids=[...dscanState.sel];if(!ids.length){cancelDscanClean();return;}
-  if(!desktopApi||typeof desktopApi.driveClean!=='function'){toast('当前环境不支持清理','error');return;}
   const L=dsLetter();
+  const junkIds=dscanSelectedJunkIds();
+  const cleanIds=L==='C'?cleanSelectedIds():[];
+  if(!junkIds.length&&!cleanIds.length){cancelDscanClean();return;}
+  if(dscanState.cleaning)return;
+  const needClean=cleanIds.length&&desktopApi&&typeof desktopApi.diskClean==='function';
+  const needJunk=junkIds.length&&desktopApi&&typeof desktopApi.driveClean==='function';
+  if((cleanIds.length&&!needClean)||(junkIds.length&&!needJunk)){toast('当前环境不支持清理','error');return;}
   const btn=$('dsCleanOk');if(btn){btn.disabled=true;btn.textContent='正在清理…';}
+  dscanState.cleaning=true;updateDscanCleanBtn();
+  let freed=0;const notes=[];
   try{
-    const r=await desktopApi.driveClean(L,ids);
-    if(r&&r.ok){
-      cancelDscanClean();
-      applyDriveTotals(r.drive,L);
-      if(dsLetter()===L){
-        const rows=Array.isArray(r.items)?r.items:[];
+    if(cleanIds.length){
+      const r1=await desktopApi.diskClean(cleanIds);
+      if(r1&&r1.ok){
+        freed+=r1.freed||0;
+        (Array.isArray(r1.items)?r1.items:[]).forEach(x=>{if(x&&!(x.failed>0))cleanState.sel.delete(x.id);});
+        if(r1.failed>0)notes.push('系统缓存/'+(r1.needsAdmin||r1.blocked?'需管理员权限或文件被占用':'有文件被占用已跳过'));
+      }else notes.push('系统缓存清理失败：'+((r1&&r1.error)||'未知错误'));
+    }
+    if(junkIds.length){
+      const r2=await desktopApi.driveClean(L,junkIds);
+      if(r2&&r2.ok){
+        freed+=r2.freed||0;
+        applyDriveTotals(r2.drive,L);
+        const rows=Array.isArray(r2.items)?r2.items:[];
         rows.forEach(x=>{if(x&&!(x.failed>0))dscanState.sel.delete(x.id);});
-        const failedCount=rows.filter(x=>x&&x.failed>0).length;
-        toast('已清理 '+L+': 盘，释放 '+fmtB(r.freed)+(failedCount?('；'+failedCount+' 项部分失败（可能被占用或需要管理员权限）'):''),'success');
-        renderDscan();
-        refreshDscanExtras();
-      }else{
-        toast('已清理 '+L+': 盘，释放 '+fmtB(r.freed),'success');
-      }
-    }else toast((r&&r.error)||'清理失败','error');
-  }catch(e){toast(String((e&&e.message)||e),'error');}
+        const fc=rows.filter(x=>x&&x.failed>0).length;
+        if(fc)notes.push(fc+' 项部分失败（可能被占用或需要管理员权限）');
+      }else notes.push('无用文件清理失败：'+((r2&&r2.error)||'未知错误'));
+    }
+    cancelDscanClean();
+    toast('清理完成：释放 '+fmtB(freed)+(notes.length?'；'+notes.join('；'):''),notes.length?'warn':'success');
+    if(dsLetter()===L)renderDscan();
+    refreshDscanExtras();
+  }catch(e){
+    cancelDscanClean();
+    toast(String((e&&e.message)||e),'error');
+  }
+  dscanState.cleaning=false;updateDscanCleanBtn();
   if(btn){btn.disabled=false;btn.innerHTML='<svg class="icon"><use href="#i-trash"/></svg>确认清理';}
 }
 /* 卸载残留文件夹确认与删除 */
@@ -3303,6 +3254,7 @@ async function openSelectedGame(){
 /* ---------- 导航 ---------- */
 const desktopApi=window.desktop||null;
 function switchView(view){
+  if(view==='clean'){view='dscan';dscanState.pendingLetter='C';}
   state.view=view;
   $('viewHome').classList.toggle('hidden',view!=='home');
   $('viewMonitor').classList.toggle('hidden',view!=='monitor');
@@ -3312,7 +3264,6 @@ function switchView(view){
   $('viewTuneup').classList.toggle('hidden',view!=='tuneup');
   $('viewGames').classList.toggle('hidden',view!=='games');
   $('viewGpu').classList.toggle('hidden',view!=='gpu');
-  $('viewClean').classList.toggle('hidden',view!=='clean');
   $('viewDscan').classList.toggle('hidden',view!=='dscan');
   $('monitorBar').classList.toggle('hidden',view!=='monitor');
   $('serviceBar').classList.toggle('hidden',view!=='services');
@@ -3333,13 +3284,28 @@ function switchView(view){
   else if(view==='tuneup'){if(!tuneState.items.length&&!tuneState.loading)loadTuneInfo();}
   else if(view==='games'){if(!gmState.games.length&&!gmState.loading)loadGames();}
   else if(view==='gpu'){setTimeout(ensureGpuContext,0);}
-  else if(view==='clean'){if(!cleanState.data&&!cleanState.loading)loadCleanInfo();else updateCleanButton();}
   else if(view==='dscan'){
+    const want=dscanState.pendingLetter;
     if(!dscanState.drives&&!dscanState.drivesLoading&&!dscanState.drivesError)loadDscanDrives(false);
-    else if(dscanState.drives&&dscanState.drives.length&&!dscanState.data&&!dscanState.loading&&!dscanState.error)loadDscanInfo(false);
+    else if(dscanState.drives&&dscanState.drives.length){
+      if(want&&dscanState.drives.some(d=>d.letter===want+':')){dscanState.pendingLetter='';selectDscanDrive(want);}
+      else if(!dscanState.data&&!dscanState.loading&&!dscanState.error)loadDscanInfo(false);
+      else {renderDscanDrives();renderDscan();}
+    }
     else renderDscanDrives();
   }
   else if(view==='monitor'){requestAnimationFrame(resizeChart);}
+}
+function openCleanCenter(){
+  dscanState.pendingLetter='C';
+  if(state.view==='dscan'&&dscanState.drives&&dscanState.drives.length){
+    if(dscanState.drives.some(d=>d.letter==='C:')){
+      dscanState.pendingLetter='';
+      if(dsLetter()==='C'&&dscanState.data){renderDscan();return;}
+      selectDscanDrive('C');return;
+    }
+  }
+  switchView('dscan');
 }
 function updateHome(){
   if(!$('homeScore'))return;
@@ -3376,7 +3342,7 @@ function updateHome(){
     if(ring)ring.style.setProperty('--score','0deg');
   }
   const adv=[];
-  if(c)adv.push(c.cleanable>0?['清理 '+fmtB(c.cleanable)+' 可回收文件','进入「C 盘清理」勾选后确认']:['空间状态良好','未发现明显可清理缓存']);
+  if(c)adv.push(c.cleanable>0?['清理 '+fmtB(c.cleanable)+' 可回收文件','进入「磁盘检测」的 C 盘分组勾选后一次清理']:['空间状态良好','未发现明显可清理缓存']);
   if(tune.length)adv.push(todo>0?[todo+' 项系统优化待处理','打开「优化方案」逐项查看']:['系统配置良好','暂未发现待优化项目']);
   if(startupState.loaded&&on>6)adv.push([on+' 项开机启动','关闭不常用项目可加快开机']);
   if(games.length)adv.push(['已识别 '+games.length+' 款游戏','可为常玩游戏保存独立方案']);
@@ -3636,12 +3602,13 @@ window.toggleTheme=function(){
 const PREF_DEF={width:'normal',density:'cozy',motion:'on',font:'normal',theme:'dark',start:'home'};
 const FONT_LEVELS=['small','normal','large','xlarge'];
 const FONT_LABELS={small:'小',normal:'标准',large:'大',xlarge:'特大'};
-const PREF_VIEW={home:'电脑概览',sys:'系统信息',monitor:'监控中心',services:'启动项管理',optimize:'一键优化',tuneup:'优化方案',games:'游戏中心',gpu:'显卡加速',clean:'C 盘清理',dscan:'磁盘检测'};
+const PREF_VIEW={home:'电脑概览',sys:'系统信息',monitor:'监控中心',services:'启动项管理',optimize:'一键优化',tuneup:'优化方案',games:'游戏中心',gpu:'显卡加速',dscan:'磁盘检测'};
 const prefs=(function(){
   let raw={};
   try{raw=JSON.parse(localStorage.getItem(LS_PREF)||'{}')||{};}catch(e){raw={};}
   const out={};
   Object.keys(PREF_DEF).forEach(k=>{out[k]=(typeof raw[k]==='string'&&raw[k])?raw[k]:PREF_DEF[k];});
+  if(out.start==='clean')out.start='dscan';
   if(!PREF_VIEW[out.start])out.start=PREF_DEF.start;
   if(!['narrow','normal','wide'].includes(out.width))out.width=PREF_DEF.width;
   if(!['cozy','compact'].includes(out.density))out.density=PREF_DEF.density;
@@ -4529,7 +4496,7 @@ function onKey(e){
   else if(e.key==='4')switchView('services');
   else if(e.key==='5')switchView('optimize');
   else if(e.key==='6')switchView('tuneup');
-  else if(e.key==='7')switchView('clean');
+  else if(e.key==='7')openCleanCenter();
   else if(e.key==='8')switchView('games');
   else if(e.key==='9')switchView('gpu');
   else if(e.key==='e'||e.key==='E')exportReport();
@@ -4548,10 +4515,8 @@ function onKey(e){
 
 /* ---------- 事件绑定 ---------- */
 window.switchView=switchView;
+window.openCleanCenter=openCleanCenter;
 window.loadCleanInfo=loadCleanInfo;
-window.selectClean=selectClean;
-window.toggleCleanCollapse=toggleCleanCollapse;
-window.toggleAllCleanGroups=toggleAllCleanGroups;
 window.loadDscanInfo=loadDscanInfo;
 window.loadDscanDrives=loadDscanDrives;
 window.selectDscanDrive=selectDscanDrive;
@@ -4569,9 +4534,6 @@ window.closeLeftover=closeLeftover;
 window.confirmLeftover=confirmLeftover;
 window.toggleTuneCollapse=toggleTuneCollapse;
 window.toggleAllTuneGroups=toggleAllTuneGroups;
-window.requestClean=requestClean;
-window.cancelClean=cancelClean;
-window.confirmClean=confirmClean;
 window.loadTuneInfo=loadTuneInfo;
 window.tuneApply=tuneApply;
 window.tuneRestore=tuneRestore;
