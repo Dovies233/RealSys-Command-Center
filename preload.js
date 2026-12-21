@@ -34,8 +34,20 @@ contextBridge.exposeInMainWorld('desktop', {
   diskScan: () => ipcRenderer.invoke('disk:scan'),
   diskClean: (ids) => ipcRenderer.invoke('disk:clean', ids),
   /* D 盘检测（只读）
-     driveScan(letter) → { ok:true, data:{ exists, letter, drive:{exists,label,fs,total,free,used}, folderCount, fileCount, folders:[{name,path,bytes}], files:[{name,path,bytes}] } } 或 { ok:false, error } */
+     driveScan(letter) → { ok:true, data:{ exists, letter, drive:{exists,label,fs,total,free,used}, folderCount, fileCount, folders:[{name,path,bytes}], files:[{name,path,bytes}] } } 或 { ok:false, error }
+     driveApps(letter) → { ok:true, data:{ exists, letter, count, apps:[{id,name,version,publisher,location,size,hasUninstaller}] } }
+     driveUninstall(letter, id) → { ok:true, app:{id,name,location}, startedAt } 或 { ok:false, error }
+     driveJunk(letter) → { ok:true, data:{ exists, letter, admin, items:[{id,cat,label,path,bytes,mode,note,protected,admin}] } }
+     driveClean(letter, ids) → { ok:true, freed, failed, items:[{id,freed,failed,missing}], drive:{letter,total,free,used}|null }
+     driveLeftoverCheck(letter, path) → { ok:true, data:{ exists, bytes, path, valid } }
+     driveLeftoverRemove(letter, path) → { ok:true, missing, failed, freed, drive } 或 { ok:false, error } */
   driveScan: (letter) => ipcRenderer.invoke('disk:drive-scan', letter || 'D'),
+  driveApps: (letter) => ipcRenderer.invoke('disk:drive-apps', letter || 'D'),
+  driveUninstall: (letter, id) => ipcRenderer.invoke('disk:drive-uninstall', letter || 'D', id),
+  driveJunk: (letter) => ipcRenderer.invoke('disk:drive-junk', letter || 'D'),
+  driveClean: (letter, ids) => ipcRenderer.invoke('disk:drive-clean', letter || 'D', ids),
+  driveLeftoverCheck: (letter, p) => ipcRenderer.invoke('disk:drive-leftover-check', letter || 'D', p),
+  driveLeftoverRemove: (letter, p) => ipcRenderer.invoke('disk:drive-leftover-remove', letter || 'D', p),
 
   /* ---------- 优化方案 ----------
      scan() → { ok:true, data:{items:[{id,cat,title,desc,status,current,target,backedUp}],planName,backupCount} }

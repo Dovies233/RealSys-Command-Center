@@ -16,8 +16,12 @@
    只删除白名单内的缓存内容并保留目录本身；事件日志只清 Application / System / Setup，
    不碰 Security 安全审计日志；Windows.old 仅统计不删除。
    另提供只读的 scanDrive(letter)：统计指定盘（默认 D 盘）容量与根目录一级文件夹 / 大文件占用。
+   以及 scanDriveApps / uninstallDriveApp / scanDriveJunk / cleanDriveJunk：检测安装在指定盘的软件并
+   通过官方卸载程序一键卸载，自动检索该盘无用文件（回收站 / 临时目录 / 升级暂存 / Steam 缓存 /
+   长期未修改的安装包），按勾选清理；只删除白名单内的内容，卸载后的残留仅在确认后删除。
    ============================================================ */
-const { execFile } = require('child_process');
+const { execFile, spawn } = require('child_process');
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
@@ -454,6 +458,406 @@ async function scanDrive(letter) {
   };
 }
 
+/* ---------- 单盘扩展：已装软件、一键卸载、无用文件、卸载残留 ---------- */
+const driveLetter = (letter) => (String(letter || 'D').toUpperCase().match(/[A-Z]/) || ['D'])[0];
+
+function expandEnvStr(s) {
+  return String(s || '').replace(/%([^%]+)%/g, (m, k) => {
+    const v = process.env[k] || process.env[k.toUpperCase()];
+    return v == null ? m : v;
+  });
+}
+
+/* 解析 Windows 卸载命令行：引号包裹的 exe 或首个 .exe 结尾的路径 + 其余参数 */
+function parseWinCommand(cmd) {
+  const s = String(cmd || '').trim();
+  if (!s) return { exe: '', args: [] };
+  let exe = '', rest = '';
+  if (s[0] === '"') {
+    const i = s.indexOf('"', 1);
+    if (i > 0) { exe = s.slice(1, i); rest = s.slice(i + 1).trim(); }
+    else exe = s.slice(1);
+  } else {
+    const m = s.match(/^(.+?\.exe)(?=\s|$)/i);
+    if (m) { exe = m[1]; rest = s.slice(m[0].length).trim(); }
+    else { const sp = s.indexOf(' '); exe = sp > 0 ? s.slice(0, sp) : s; rest = sp > 0 ? s.slice(sp + 1).trim() : ''; }
+  }
+  const args = [];
+  let cur = '', q = false, has = false;
+  for (let i = 0; i < rest.length; i++) {
+    const ch = rest[i];
+    if (ch === '"') { q = !q; has = true; continue; }
+    if (!q && /\s/.test(ch)) { if (has || cur) { args.push(cur); cur = ''; has = false; } continue; }
+    cur += ch;
+  }
+  if (has || cur) args.push(cur);
+  return { exe, args };
+}
+
+function resolveCommandExe(exe) {
+  const s = expandEnvStr(exe).trim();
+  if (!s) return '';
+  if (/^[A-Za-z]:\\/.test(s) || s.startsWith('\\\\')) return s;
+  const base = path.win32.basename(s);
+  const cand = path.win32.join(process.env.SystemRoot || 'C:\\Windows', 'System32', base);
+  if (fs.existsSync(cand)) return cand;
+  return s;
+}
+
+const DRIVE_PROTECTED_TOP = new Set([
+  '$recycle.bin', 'system volume information', 'windows', 'windowsapps', 'wpsystem',
+  'programdata', 'users', 'onedrivetemp', '$windows.~bt', '$windows.~ws', '$winreagent'
+]);
+const DRIVE_CONTAINER_TOP = new Set(['program files', 'program files (x86)']);
+
+/* 将待删除路径限制在指定盘符下的普通子路径，禁止盘根、系统目录与容器目录本身 */
+function safeDrivePath(letter, p) {
+  const L = driveLetter(letter);
+  const raw = String(p || '').trim();
+  if (!raw) return '';
+  const norm = path.win32.normalize(raw);
+  if (norm.slice(0, 3).toUpperCase() !== L + ':\\') return '';
+  const parts = norm.slice(3).split('\\').filter(Boolean);
+  if (!parts.length) return '';
+  const first = parts[0].toLowerCase();
+  if (first === '$recycle.bin' || first === 'system volume information') return '';
+  if (DRIVE_PROTECTED_TOP.has(first)) return '';
+  if (DRIVE_CONTAINER_TOP.has(first) && parts.length < 2) return '';
+  const out = norm.replace(/\\+$/, '');
+  return out.length >= 5 ? out : '';
+}
+
+const UNINSTALL_REG_KEYS = [
+  'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall',
+  'HKLM:\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall',
+  'HKCU:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall'
+];
+
+async function scanDriveAppsRaw(L) {
+  const ps = [
+    PS_FUNCS,
+    "$L='" + L + "'",
+    "$root=$L + ':\\'",
+    "if(-not (Test-Path -LiteralPath $root)){ [pscustomobject]@{exists=$false;apps=@()} | ConvertTo-Json -Depth 4 -Compress; exit }",
+    "$apps=@()",
+    "$keys=@(" + UNINSTALL_REG_KEYS.map((k) => "'" + k + "'").join(',') + ")",
+    "foreach($k in $keys){",
+    "  if(-not (Test-Path -LiteralPath $k)){ continue }",
+    "  foreach($sub in @(Get-ChildItem -LiteralPath $k -ErrorAction SilentlyContinue)){",
+    "    $p=Get-ItemProperty -LiteralPath $sub.PSPath -ErrorAction SilentlyContinue",
+    "    if(-not $p){ continue }",
+    "    $name=[string]$p.DisplayName",
+    "    if([string]::IsNullOrWhiteSpace($name)){ continue }",
+    "    if($p.SystemComponent -eq 1){ continue }",
+    "    if(-not [string]::IsNullOrWhiteSpace([string]$p.ParentKeyName)){ continue }",
+    "    $loc=([string]$p.InstallLocation).Trim().Trim([char]34).Trim()",
+    "    $un=([string]$p.UninstallString).Trim()",
+    "    $q=([string]$p.QuietUninstallString).Trim()",
+    "    $exe=''",
+    "    if($un.Length -gt 0){",
+    "      if($un -match '^\"([^\"]+)\"'){ $exe=$Matches[1] } elseif($un -match '^([^\\s]+\\.exe)'){ $exe=$Matches[1] }",
+    "    }",
+    "    $onDrive=$false",
+    "    if($loc -match ('^' + $L + ':')){ $onDrive=$true }",
+    "    if($exe -match ('^' + $L + ':')){ $onDrive=$true }",
+    "    if(-not $onDrive){ continue }",
+    "    if((-not $loc) -and ($exe -match ('^' + $L + ':'))){ try{ $loc=Split-Path -Parent $exe }catch{} }",
+    "    [int64]$sz=0",
+    "    if($p.EstimatedSize){ try{ $sz=([int64]$p.EstimatedSize) * 1024 }catch{} }",
+    "    $apps += [pscustomobject]@{reg=[string]$sub.PSPath;name=$name;ver=[string]$p.DisplayVersion;publisher=[string]$p.Publisher;loc=$loc;un=$un;quiet=$q;exe=$exe;size=$sz;date=[string]$p.InstallDate}",
+    "  }",
+    "}",
+    "[pscustomobject]@{exists=$true;apps=$apps} | ConvertTo-Json -Depth 4 -Compress"
+  ].join('\r\n');
+  const out = await execPS(ps, 60000);
+  let raw = {};
+  try { raw = JSON.parse(out.trim() || '{}'); } catch { throw new Error('无法读取 ' + L + ' 盘已安装软件列表'); }
+  const entries = [];
+  const seen = new Set();
+  asArr(raw.apps).forEach((r) => {
+    const name = str(r.name), reg = str(r.reg);
+    if (!name || !reg) return;
+    const cmd = parseWinCommand(str(r.un));
+    let exe = expandEnvStr(cmd.exe).trim();
+    let loc = str(r.loc).replace(/^["']+|["']+$/g, '').replace(/[\\/]+$/, '');
+    if (!(loc.length > 4 && loc.slice(0, 3).toUpperCase() === L + ':\\')) loc = '';
+    if (!loc && /^[A-Za-z]:\\/.test(exe) && exe.slice(0, 1).toUpperCase() === L) loc = path.win32.dirname(exe).replace(/[\\/]+$/, '');
+    const hasUninstaller = !!(str(r.un) && exe);
+    const dedupe = (name + '|' + loc + '|' + exe).toLowerCase();
+    if (seen.has(dedupe)) return;
+    seen.add(dedupe);
+    entries.push({
+      id: crypto.createHash('sha1').update(reg + '|' + name).digest('hex').slice(0, 12),
+      reg, name,
+      version: str(r.ver),
+      publisher: str(r.publisher),
+      location: loc,
+      uninstall: str(r.un),
+      exe,
+      args: cmd.args,
+      size: Math.max(0, num(r.size)),
+      date: str(r.date),
+      hasUninstaller,
+      exists: true
+    });
+  });
+  return { exists: raw.exists !== false, entries };
+}
+
+async function scanDriveApps(letter) {
+  const L = driveLetter(letter);
+  const res = await scanDriveAppsRaw(L);
+  const apps = res.entries.map((e) => ({
+    id: e.id, name: e.name, version: e.version, publisher: e.publisher, location: e.location,
+    size: e.size, date: e.date, hasUninstaller: e.hasUninstaller
+  }));
+  return { exists: res.exists, letter: L + ':', scannedAt: Date.now(), count: apps.length, apps };
+}
+
+/* 一键卸载：重新读取注册表校验条目后，启动该软件登记的官方卸载程序（交互式，不静默） */
+async function uninstallDriveApp(letter, id) {
+  const L = driveLetter(letter);
+  const res = await scanDriveAppsRaw(L);
+  if (!res.exists) return { ok: false, error: '未检测到 ' + L + ': 盘' };
+  const app = res.entries.find((e) => e.id === String(id || ''));
+  if (!app) return { ok: false, error: '未找到该软件，可能已卸载或列表已过期，请重新检测' };
+  if (!app.hasUninstaller) return { ok: false, error: '该软件未登记卸载程序，请使用它自带的卸载器手动卸载' };
+  const exe = resolveCommandExe(app.exe);
+  if (!exe) return { ok: false, error: '无法识别卸载程序路径' };
+  if (/^[A-Za-z]:\\/.test(exe) && !fs.existsSync(exe)) return { ok: false, error: '卸载程序不存在：' + exe };
+  const started = await new Promise((resolve) => {
+    let done = false;
+    let child;
+    try {
+      child = spawn(exe, app.args, {
+        cwd: os.tmpdir(),
+        detached: true,
+        stdio: 'ignore',
+        windowsHide: false
+      });
+    } catch (e) {
+      resolve({ ok: false, error: '无法启动卸载程序：' + String((e && e.message) || e) });
+      return;
+    }
+    child.once('error', (e) => {
+      if (done) return;
+      done = true;
+      resolve({ ok: false, error: '无法启动卸载程序：' + String((e && e.message) || e) });
+    });
+    child.once('spawn', () => {
+      if (done) return;
+      done = true;
+      try { child.unref(); } catch { /* ignore */ }
+      resolve({ ok: true });
+    });
+  });
+  if (!started.ok) return started;
+  return { ok: true, app: { id: app.id, name: app.name, location: app.location }, startedAt: Date.now() };
+}
+
+async function scanDriveJunk(letter) {
+  const L = driveLetter(letter);
+  const ps = [
+    PS_FUNCS,
+    "$L='" + L + "'",
+    "$root=$L + ':\\'",
+    "$exists=Test-Path -LiteralPath $root",
+    "$adm=([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)",
+    "$raw=@()",
+    "function Add-Entry([string]$key,[string]$cat,[string]$label,[string]$path,[string]$mode,[string]$note,[bool]$prot,[bool]$needAdm){",
+    "  if([string]::IsNullOrWhiteSpace($path)){ return }",
+    "  if(-not (Test-Path -LiteralPath $path)){ return }",
+    "  $s=Get-Size $path; if($s -lt 0){ $s=0 }",
+    "  if(($s -le 0) -and ($mode -ne 'driveRecycle') -and ($mode -ne 'protected')){ return }",
+    "  $script:raw += [pscustomobject]@{key=$key;cat=$cat;label=$label;path=$path;bytes=[int64]$s;mode=$mode;note=$note;protected=$prot;admin=$needAdm}",
+    "}",
+    "if($exists){",
+    "  Add-Entry 'recycle' 'junk' 'D 盘回收站' ($root + '$RECYCLE.BIN') 'driveRecycle' '清空 D 盘回收站（仅 D 盘，不影响其他盘）；清空后不可恢复' $false $false",
+    "  Add-Entry 'temp1' 'junk' 'D 盘临时目录（D:\\Temp）' ($root + 'Temp') 'contents' '临时文件目录，只删除其中的内容并保留目录本身' $false $false",
+    "  Add-Entry 'temp2' 'junk' 'D 盘临时目录（D:\\Tmp）' ($root + 'Tmp') 'contents' '临时文件目录，只删除其中的内容并保留目录本身' $false $false",
+    "  Add-Entry 'winbt' 'junk' '旧系统升级暂存（$Windows.~BT）' ($root + '$Windows.~BT') 'whole' '系统升级遗留的暂存目录，可删除；删除后无法继续该次升级或回退' $false $true",
+    "  Add-Entry 'winws' 'junk' '旧系统升级暂存（$Windows.~WS）' ($root + '$Windows.~WS') 'whole' '系统升级遗留的暂存目录，可删除；删除后无法继续该次升级或回退' $false $true",
+    "  Add-Entry 'winre' 'junk' '系统恢复环境暂存（$WinREAgent）' ($root + '$WinREAgent') 'whole' '系统更新后遗留的恢复环境暂存目录，可删除；需要时会由系统重新生成' $false $true",
+    "  Add-Entry 'winold' 'junk' '旧系统备份（Windows.old）' ($root + 'Windows.old') 'protected' '保留旧系统用于 10 天内回退；本页只统计，不删除' $true $true",
+    "  foreach($d in @(Get-ChildItem -LiteralPath $root -Directory -Force -ErrorAction SilentlyContinue)){",
+    "    $sa=Join-Path $d.FullName 'steamapps'",
+    "    if(-not (Test-Path -LiteralPath $sa)){ continue }",
+    "    $p1=Join-Path $sa 'shadercache'",
+    "    if(Test-Path -LiteralPath $p1){ Add-Entry ('steam-' + $d.Name + '-shadercache') 'junk' ('Steam 着色器缓存 · ' + $d.Name) $p1 'contents' 'Steam 游戏的着色器缓存，删除后首次启动游戏会重新生成，不影响存档' $false $false }",
+    "    $p2=Join-Path $sa 'temp'",
+    "    if(Test-Path -LiteralPath $p2){ Add-Entry ('steam-' + $d.Name + '-temp') 'junk' ('Steam 下载临时缓存 · ' + $d.Name) $p2 'contents' 'Steam 下载 / 解压产生的临时文件，删除后不影响已安装游戏与存档' $false $false }",
+    "  }",
+    "  $cut=(Get-Date).AddDays(-180)",
+    "  $exts=@('.exe','.msi','.iso','.zip','.rar','.7z','.cab')",
+    "  $scanDirs=@($root)",
+    "  foreach($n in @('Downloads','下载','安装包','软件安装包')){ $q=Join-Path $root $n; if(Test-Path -LiteralPath $q){ $scanDirs += $q } }",
+    "  $idx=0",
+    "  foreach($dir in @($scanDirs)){",
+    "    foreach($f in @(Get-ChildItem -LiteralPath $dir -File -Force -ErrorAction SilentlyContinue)){",
+    "      if($exts -notcontains ([string]$f.Extension).ToLower()){ continue }",
+    "      if($f.LastWriteTime -ge $cut){ continue }",
+    "      $idx++",
+    "      $script:raw += [pscustomobject]@{key=('old-' + $idx);cat='oldfiles';label=[string]$f.Name;path=[string]$f.FullName;bytes=[int64]$f.Length;mode='file';note=('超过 180 天未修改的安装包 / 压缩包，修改日期 ' + $f.LastWriteTime.ToString('yyyy-MM-dd'));protected=$false;admin=$false}",
+    "    }",
+    "  }",
+    "}",
+    "[pscustomobject]@{exists=$exists;admin=$adm;items=$raw} | ConvertTo-Json -Depth 4 -Compress"
+  ].join('\r\n');
+  const out = await execPS(ps, 120000);
+  let raw = {};
+  try { raw = JSON.parse(out.trim() || '{}'); } catch { throw new Error('无法读取 ' + L + ' 盘无用文件列表'); }
+  const items = asArr(raw.items).map((r) => {
+    const pathStr = str(r.path);
+    return {
+      id: 'dj-' + crypto.createHash('sha1').update(str(r.key) + '|' + pathStr).digest('hex').slice(0, 10),
+      cat: str(r.cat) || 'junk',
+      label: str(r.label),
+      path: pathStr,
+      bytes: Math.max(0, num(r.bytes)),
+      mode: str(r.mode),
+      note: str(r.note),
+      protected: !!r.protected,
+      admin: !!r.admin,
+      exists: true
+    };
+  }).filter((x) => x.label && x.path);
+  return { exists: !!raw.exists, letter: L + ':', admin: !!raw.admin, items, scannedAt: Date.now() };
+}
+
+/* 清理脚本执行器（独立出来便于用受控临时目录验证；payload: [{id,path,mode,dl}]） */
+async function execJunkClean(payload, L) {
+  const ps = [
+    PS_FUNCS,
+    "$adm=([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)",
+    "$t=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('" + b64(payload) + "')) | ConvertFrom-Json",
+    'function Clear-Junk([string]$p,[string]$mode,[string]$dl){',
+    '  $r=[pscustomobject]@{freed=[int64]0;failed=0;missing=$false}',
+    "  if($mode -eq 'driveRecycle'){",
+    '    try{',
+    '      $before=Get-Size $p; if($before -lt 0){ $before=0 }',
+    '      Clear-RecycleBin -DriveLetter $dl -Force -Confirm:$false -ErrorAction Stop',
+    '      $after=Get-Size $p; if($after -lt 0){ $after=0 }',
+    '      $r.freed=[int64][math]::Max(0,$before-$after)',
+    '    }catch{ $r.failed=1 }',
+    '    return $r',
+    '  }',
+    "  if(-not (Test-Path -LiteralPath $p)){ $r.missing=$true; return $r }",
+    '  $before=Get-Size $p; if($before -lt 0){ $before=0 }',
+    '  $fail=0',
+    "  if($mode -eq 'file'){",
+    "    try{ Remove-Item -LiteralPath $p -Force -ErrorAction Stop }catch{ $fail++ }",
+    "  } elseif($mode -eq 'contents'){",
+    '    try{',
+    '      foreach($c in @(Get-ChildItem -LiteralPath $p -Force -ErrorAction Stop)){',
+    "        try{ Remove-Item -LiteralPath $c.FullName -Recurse -Force -ErrorAction Stop }catch{ $fail++ }",
+    '      }',
+    '    }catch{ $fail++ }',
+    "  } elseif($mode -eq 'whole'){",
+    "    try{ Remove-Item -LiteralPath $p -Recurse -Force -ErrorAction Stop }catch{ $fail++ }",
+    '  } else { $fail++ }',
+    '  $after=0',
+    '  if(Test-Path -LiteralPath $p){ $a=Get-Size $p; if($a -gt 0){ $after=$a } }',
+    '  $r.freed=[int64][math]::Max(0,$before-$after); $r.failed=$fail',
+    '  return $r',
+    '}',
+    '$out=@()',
+    'foreach($x in @($t)){',
+    '  $c=Clear-Junk ([string]$x.path) ([string]$x.mode) ([string]$x.dl)',
+    '  $out += [pscustomobject]@{id=[string]$x.id;freed=[int64]$c.freed;failed=[int]$c.failed;missing=[bool]$c.missing}',
+    '}',
+    "$dr=Get-CimInstance Win32_LogicalDisk -Filter \"DeviceID='" + L + ":'\"",
+    '[pscustomobject]@{admin=$adm;items=$out;total=[double]$dr.Size;free=[double]$dr.FreeSpace} | ConvertTo-Json -Depth 4 -Compress'
+  ].join('\r\n');
+  const out = await execPS(ps, 240000);
+  try { return JSON.parse(out.trim() || '{}'); } catch { throw new Error('清理结果解析失败'); }
+}
+
+async function cleanDriveJunk(letter, ids) {
+  const L = driveLetter(letter);
+  const want = new Set((Array.isArray(ids) ? ids : []).map(String));
+  if (!want.size) return { ok: true, freed: 0, failed: 0, items: [], drive: null };
+  const snap = await scanDriveJunk(L);
+  if (!snap.exists) return { ok: false, error: '未检测到 ' + L + ': 盘' };
+  const allowedModes = new Set(['driveRecycle', 'contents', 'whole', 'file']);
+  const targets = snap.items.filter((it) => want.has(it.id) && !it.protected && allowedModes.has(it.mode)
+    && it.path.slice(0, 3).toUpperCase() === L + ':\\' && SAFE_GUARD.test(it.path)
+    && (it.mode === 'driveRecycle' || it.path.length > 4));
+  if (!targets.length) return { ok: true, freed: 0, failed: 0, items: [], drive: null };
+  const payload = targets.map((t) => ({ id: t.id, path: t.path, mode: t.mode, dl: L }));
+  const raw = await execJunkClean(payload, L);
+  const rows = asArr(raw.items).filter(Boolean);
+  const byId = new Map(rows.map((r) => [str(r.id), r]));
+  const items = targets.map((t) => {
+    const r = byId.get(t.id) || {};
+    return { id: t.id, label: t.label, freed: num(r.freed), failed: num(r.failed), missing: !!r.missing };
+  });
+  const total = num(raw.total), free = num(raw.free);
+  return {
+    ok: true,
+    freed: items.reduce((s, i) => s + i.freed, 0),
+    failed: items.reduce((s, i) => s + i.failed, 0),
+    items,
+    drive: total > 0 ? { letter: L + ':', total, free, used: Math.max(0, total - free) } : null
+  };
+}
+
+async function checkDriveLeftover(letter, p) {
+  const L = driveLetter(letter);
+  const safe = safeDrivePath(L, p);
+  if (!safe) return { exists: false, bytes: 0, path: '', valid: false };
+  const b = Buffer.from(safe, 'utf8').toString('base64');
+  const ps = [
+    PS_FUNCS,
+    "$p=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('" + b + "'))",
+    '$ex=Test-Path -LiteralPath $p',
+    '$s=0',
+    'if($ex){ $it=Get-Item -LiteralPath $p -Force; if($it.PSIsContainer){ $s=Get-Size $p; if($s -lt 0){ $s=0 } } else { $s=[int64]$it.Length } }',
+    '[pscustomobject]@{exists=$ex;bytes=[int64]$s} | ConvertTo-Json -Compress'
+  ].join('\r\n');
+  const out = await execPS(ps, 90000);
+  let raw = {};
+  try { raw = JSON.parse(out.trim() || '{}'); } catch { throw new Error('检查残留文件夹失败'); }
+  return { exists: !!raw.exists, bytes: Math.max(0, num(raw.bytes)), path: safe, valid: true };
+}
+
+async function removeDriveLeftover(letter, p) {
+  const L = driveLetter(letter);
+  const safe = safeDrivePath(L, p);
+  if (!safe) return { ok: false, error: '路径不在允许清理的范围内' };
+  const b = Buffer.from(safe, 'utf8').toString('base64');
+  const ps = [
+    PS_FUNCS,
+    "$p=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('" + b + "'))",
+    '$missing=$false; $fail=0; [int64]$before=0; [int64]$freed=0',
+    'if(-not (Test-Path -LiteralPath $p)){ $missing=$true } else {',
+    '  $it=Get-Item -LiteralPath $p -Force',
+    '  if($it.PSIsContainer){',
+    '    $s=Get-Size $p; if($s -lt 0){ $s=0 }; $before=$s',
+    "    try{ Remove-Item -LiteralPath $p -Recurse -Force -ErrorAction Stop }catch{ $fail++ }",
+    '  } else {',
+    '    $before=[int64]$it.Length',
+    "    try{ Remove-Item -LiteralPath $p -Force -ErrorAction Stop }catch{ $fail++ }",
+    '  }',
+    '  [int64]$after=0',
+    '  if(Test-Path -LiteralPath $p){ $a=Get-Size $p; if($a -gt 0){ $after=$a } }',
+    '  $freed=[math]::Max(0,$before-$after)',
+    '}',
+    "$dr=Get-CimInstance Win32_LogicalDisk -Filter \"DeviceID='" + L + ":'\"",
+    '[pscustomobject]@{missing=$missing;failed=$fail;freed=[int64]$freed;total=[double]$dr.Size;free=[double]$dr.FreeSpace} | ConvertTo-Json -Compress'
+  ].join('\r\n');
+  const out = await execPS(ps, 120000);
+  let raw = {};
+  try { raw = JSON.parse(out.trim() || '{}'); } catch { throw new Error('删除残留文件夹失败'); }
+  const total = num(raw.total), free = num(raw.free);
+  return {
+    ok: true,
+    missing: !!raw.missing,
+    failed: num(raw.failed),
+    freed: num(raw.freed),
+    drive: total > 0 ? { letter: L + ':', total, free, used: Math.max(0, total - free) } : null
+  };
+}
+
 /* ---------- 清理 ---------- */
 const SAFE_GUARD = /^[A-Za-z]:\\[^\\]/; // 必须是盘符下的子路径，禁止盘根
 const FORBIDDEN = new Set([
@@ -598,4 +1002,9 @@ async function clean(ids) {
   };
 }
 
-module.exports = { scan, clean, scanDrive, _internals: { buildGroups, SAFE_GUARD, FORBIDDEN } };
+module.exports = {
+  scan, clean, scanDrive,
+  scanDriveApps, uninstallDriveApp, scanDriveJunk, cleanDriveJunk,
+  checkDriveLeftover, removeDriveLeftover,
+  _internals: { buildGroups, SAFE_GUARD, FORBIDDEN, parseWinCommand, safeDrivePath, execJunkClean }
+};

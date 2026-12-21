@@ -507,6 +507,33 @@ ipcMain.handle('disk:drive-scan', async (_e, letter) => {
   try { return { ok: true, data: await diskclean.scanDrive(letter || 'D') }; }
   catch (e) { return { ok: false, error: String((e && e.message) || e) || '检测失败' }; }
 });
+/* D 盘已安装软件（注册表读取）与一键卸载（仅启动软件登记的官方卸载程序） */
+ipcMain.handle('disk:drive-apps', async (_e, letter) => {
+  try { return { ok: true, data: await diskclean.scanDriveApps(letter || 'D') }; }
+  catch (e) { return { ok: false, error: String((e && e.message) || e) || '检索已安装软件失败' }; }
+});
+ipcMain.handle('disk:drive-uninstall', async (_e, letter, id) => {
+  try { return await diskclean.uninstallDriveApp(letter || 'D', String(id || '')); }
+  catch (e) { return { ok: false, error: String((e && e.message) || e) || '启动卸载失败' }; }
+});
+/* D 盘无用文件自动检索与按勾选清理（回收站 / 临时目录 / 升级暂存 / Steam 缓存 / 长期未改安装包） */
+ipcMain.handle('disk:drive-junk', async (_e, letter) => {
+  try { return { ok: true, data: await diskclean.scanDriveJunk(letter || 'D') }; }
+  catch (e) { return { ok: false, error: String((e && e.message) || e) || '检索无用文件失败' }; }
+});
+ipcMain.handle('disk:drive-clean', async (_e, letter, ids) => {
+  try { return await diskclean.cleanDriveJunk(letter || 'D', Array.isArray(ids) ? ids : []); }
+  catch (e) { return { ok: false, error: String((e && e.message) || e) || '清理失败' }; }
+});
+/* 卸载后的残留文件夹检查与删除（仅允许指定盘下的普通子路径，需二次确认） */
+ipcMain.handle('disk:drive-leftover-check', async (_e, letter, p) => {
+  try { return { ok: true, data: await diskclean.checkDriveLeftover(letter || 'D', p) }; }
+  catch (e) { return { ok: false, error: String((e && e.message) || e) || '检查残留失败' }; }
+});
+ipcMain.handle('disk:drive-leftover-remove', async (_e, letter, p) => {
+  try { return await diskclean.removeDriveLeftover(letter || 'D', p); }
+  catch (e) { return { ok: false, error: String((e && e.message) || e) || '删除残留失败' }; }
+});
 
 /* ---------- 优化方案（游戏 / 程序 / 系统，白名单 + 备份可回滚） ---------- */
 ipcMain.handle('tuneup:scan', async () => {
