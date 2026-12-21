@@ -2034,7 +2034,7 @@ function dscanMapDrives(raw){
 async function loadDscanDrives(manual,opts){
   const quiet=!!(opts&&opts.quiet);
   if(quiet){
-    if(dscanState.watchBusy||dscanState.drivesLoading||dscanState.loading||dscanState.cleaning||dscanState.uninstalling)return;
+    if(dscanState.watchBusy||dscanState.drivesLoading||dscanState.cleaning||dscanState.uninstalling)return;
   }else if(dscanState.drivesLoading)return;
   if(!desktopApi||typeof desktopApi.driveList!=='function'){
     if(quiet)return;
@@ -2058,7 +2058,7 @@ async function loadDscanDrives(manual,opts){
       if(quiet){
         const changed=JSON.stringify(prev)!==JSON.stringify(next);
         if(!changed){dscanState.watchBusy=false;return;}
-        if(dscanState.drivesLoading||dscanState.loading||dscanState.cleaning||dscanState.uninstalling){
+        if(dscanState.drivesLoading||dscanState.cleaning||dscanState.uninstalling){
           /* 请求期间用户已开始扫描或清理：只静默保留新列表，不打断当前任务 */
           dscanState.watchBusy=false;return;
         }
@@ -2125,7 +2125,7 @@ function startDriveWatch(){
 }
 function resetDscanDriveState(){
   stopUninstallPoll();
-  dscanState.data=null;dscanState.error='';dscanState.loading=false;
+  dscanState.data=null;dscanState.error='';dscanState.loading=false;cleanState.loading=false;
   dscanState.apps=null;dscanState.appsLoading=false;dscanState.appsError='';
   dscanState.junk=null;dscanState.junkLoading=false;dscanState.junkError='';
   dscanState.sel.clear();dscanState.collapsed.clear();
