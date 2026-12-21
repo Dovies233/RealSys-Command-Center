@@ -502,7 +502,12 @@ ipcMain.handle('disk:clean', async (_e, ids) => {
     return Object.assign({ ok: true }, r);
   } catch (e) { return { ok: false, error: String((e && e.message) || e) || '清理失败' }; }
 });
-/* D 盘等固定磁盘检测（只读，不删除任何文件） */
+/* 磁盘检测（只读）：列出本机全部本地固定磁盘与可移动磁盘 / U 盘 */
+ipcMain.handle('disk:list-drives', async () => {
+  try { return { ok: true, data: await diskclean.listDrives() }; }
+  catch (e) { return { ok: false, error: String((e && e.message) || e) || '读取磁盘列表失败' }; }
+});
+/* 指定磁盘检测（只读，不删除任何文件；支持固定磁盘与可移动磁盘 / U 盘） */
 ipcMain.handle('disk:drive-scan', async (_e, letter) => {
   try { return { ok: true, data: await diskclean.scanDrive(letter || 'D') }; }
   catch (e) { return { ok: false, error: String((e && e.message) || e) || '检测失败' }; }

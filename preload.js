@@ -33,14 +33,16 @@ contextBridge.exposeInMainWorld('desktop', {
      clean(ids) → { ok:true, freed, removed, failed, needsAdmin, disk }  */
   diskScan: () => ipcRenderer.invoke('disk:scan'),
   diskClean: (ids) => ipcRenderer.invoke('disk:clean', ids),
-  /* D 盘检测（只读）
-     driveScan(letter) → { ok:true, data:{ exists, letter, drive:{exists,label,fs,total,free,used}, folderCount, fileCount, folders:[{name,path,bytes}], files:[{name,path,bytes}] } } 或 { ok:false, error }
+  /* 多磁盘检测与清理（本地固定磁盘 + 可移动磁盘 / U 盘）
+     driveList() → { ok:true, data:{ drives:[{letter:'D:',type,kind:'fixed'|'usb'|'removable',removable,label,fs,total,free,used}] } } 或 { ok:false, error }
+     driveScan(letter) → { ok:true, data:{ exists, letter, drive:{exists,letter,label,fs,total,free,used,removable}, folderCount, fileCount, folders:[{name,path,bytes}], files:[{name,path,bytes}] } } 或 { ok:false, error }
      driveApps(letter) → { ok:true, data:{ exists, letter, count, apps:[{id,name,version,publisher,location,size,hasUninstaller}] } }
      driveUninstall(letter, id) → { ok:true, app:{id,name,location}, startedAt } 或 { ok:false, error }
      driveJunk(letter) → { ok:true, data:{ exists, letter, admin, items:[{id,cat,label,path,bytes,mode,note,protected,admin}] } }
      driveClean(letter, ids) → { ok:true, freed, failed, items:[{id,freed,failed,missing}], drive:{letter,total,free,used}|null }
      driveLeftoverCheck(letter, path) → { ok:true, data:{ exists, bytes, path, valid } }
      driveLeftoverRemove(letter, path) → { ok:true, missing, failed, freed, drive } 或 { ok:false, error } */
+  driveList: () => ipcRenderer.invoke('disk:list-drives'),
   driveScan: (letter) => ipcRenderer.invoke('disk:drive-scan', letter || 'D'),
   driveApps: (letter) => ipcRenderer.invoke('disk:drive-apps', letter || 'D'),
   driveUninstall: (letter, id) => ipcRenderer.invoke('disk:drive-uninstall', letter || 'D', id),

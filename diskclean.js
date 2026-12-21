@@ -411,8 +411,46 @@ async function scan() {
   };
 }
 
-/* ---------- 单盘检测（只读）：容量 + 根目录一级文件夹 / 大文件 ---------- */
+/* ---------- 磁盘列表：所有本地固定磁盘 + 可移动磁盘 / U 盘 ---------- */
 const asArr = (v) => (Array.isArray(v) ? v : (v ? [v] : []));
+async function listDrives() {
+  const ps = [
+    PS_FUNCS,
+    '$usb=@()',
+    "try{ $usb=@(Get-CimInstance Win32_DiskDrive -ErrorAction SilentlyContinue | Where-Object { $_.InterfaceType -eq 'USB' } | ForEach-Object { Get-CimAssociatedInstance -InputObject $_ -ResultClassName Win32_LogicalDisk -ErrorAction SilentlyContinue } | ForEach-Object { [string]$_.DeviceID }) }catch{}",
+    '$rows=@()',
+    'foreach($d in @(Get-CimInstance Win32_LogicalDisk -ErrorAction SilentlyContinue | Where-Object { $_.DriveType -eq 2 -or $_.DriveType -eq 3 } | Sort-Object DeviceID)){',
+    '  $dev=[string]$d.DeviceID',
+    '  if($dev -notmatch "^[A-Za-z]:$"){ continue }',
+    '  $isUsb=([int]$d.DriveType -eq 2) -or ($usb -contains $dev)',
+    "  $kind='fixed'",
+    "  if($isUsb){ $kind='usb' } elseif([int]$d.DriveType -eq 2){ $kind='removable' }",
+    '  $rows += [pscustomobject]@{letter=$dev.ToUpper();type=[int]$d.DriveType;kind=$kind;label=[string]$d.VolumeName;fs=[string]$d.FileSystem;total=[double]$d.Size;free=[double]$d.FreeSpace}',
+    '}',
+    '[pscustomobject]@{drives=@($rows)} | ConvertTo-Json -Depth 4 -Compress'
+  ].join('\r\n');
+  const out = await execPS(ps, 60000);
+  let raw = {};
+  try { raw = JSON.parse(out.trim() || '{}'); } catch { throw new Error('无法读取本机磁盘列表'); }
+  const drives = asArr(raw.drives).map((r) => {
+    const letter = str(r.letter).toUpperCase();
+    const total = Math.max(0, num(r.total)), free = Math.max(0, num(r.free));
+    const kind = str(r.kind) === 'usb' ? 'usb' : (str(r.kind) === 'removable' ? 'removable' : 'fixed');
+    return {
+      letter, type: num(r.type), kind,
+      removable: kind !== 'fixed',
+      label: str(r.label), fs: str(r.fs),
+      total, free, used: Math.max(0, total - free)
+    };
+  }).filter((d) => /^[A-Z]:$/.test(d.letter) && d.total > 0)
+    .sort((a, b) => {
+      const rank = (x) => (x.kind === 'fixed' ? 0 : 1);
+      return rank(a) - rank(b) || a.letter.localeCompare(b.letter);
+    });
+  return { scannedAt: Date.now(), drives };
+}
+
+/* ---------- 单盘检测（只读）：容量 + 根目录一级文件夹 / 大文件 ---------- */
 async function scanDrive(letter) {
   const L = (String(letter || 'D').toUpperCase().match(/[A-Z]/) || ['D'])[0];
   const ps = [
@@ -420,7 +458,7 @@ async function scanDrive(letter) {
     "$letter='" + L + "'",
     "$dr=Get-CimInstance Win32_LogicalDisk -Filter \"DeviceID='" + L + ":'\"",
     "if(-not $dr){ [pscustomobject]@{exists=$false;letter=($letter+':');reason=('未检测到 ' + $letter + ': 盘')} | ConvertTo-Json -Compress; exit }",
-    "if([int]$dr.DriveType -ne 3){ [pscustomobject]@{exists=$false;letter=($letter+':');reason=($letter + ': 不是本地固定磁盘（类型 ' + $dr.DriveType + '）')} | ConvertTo-Json -Compress; exit }",
+    "if([int]$dr.DriveType -ne 3 -and [int]$dr.DriveType -ne 2){ [pscustomobject]@{exists=$false;letter=($letter+':');reason=($letter + ': 不是本地磁盘或可移动磁盘（类型 ' + $dr.DriveType + '）')} | ConvertTo-Json -Compress; exit }",
     "$root=$letter + ':\\'",
     "$dirs=@();$files=@()",
     "foreach($c in @(Get-ChildItem -LiteralPath $root -Force -ErrorAction SilentlyContinue)){",
@@ -435,7 +473,7 @@ async function scanDrive(letter) {
     "$dc=$dirs.Count;$fc=$files.Count",
     "$dirs=@($dirs | Sort-Object bytes -Descending | Select-Object -First 40)",
     "$files=@($files | Sort-Object bytes -Descending | Select-Object -First 25)",
-    "$drv=[pscustomobject]@{exists=$true;letter=($letter+':');label=[string]$dr.VolumeName;fs=[string]$dr.FileSystem;total=[double]$dr.Size;free=[double]$dr.FreeSpace}",
+    "$drv=[pscustomobject]@{exists=$true;letter=($letter+':');label=[string]$dr.VolumeName;fs=[string]$dr.FileSystem;total=[double]$dr.Size;free=[double]$dr.FreeSpace;removable=([int]$dr.DriveType -eq 2)}",
     "[pscustomobject]@{exists=$true;drive=$drv;folderCount=$dc;fileCount=$fc;folders=$dirs;files=$files} | ConvertTo-Json -Depth 5 -Compress"
   ].join('\r\n');
 
@@ -451,7 +489,7 @@ async function scanDrive(letter) {
   const mapRow = (r) => ({ name: str(r.name), path: str(r.path), bytes: num(r.bytes) });
   return {
     exists: true, letter: L + ':', scannedAt: Date.now(),
-    drive: { exists: true, letter: str(d.letter) || (L + ':'), label: str(d.label), fs: str(d.fs), total, free, used: Math.max(0, total - free) },
+    drive: { exists: true, letter: str(d.letter) || (L + ':'), label: str(d.label), fs: str(d.fs), total, free, used: Math.max(0, total - free), removable: !!d.removable },
     folderCount: num(raw.folderCount), fileCount: num(raw.fileCount),
     folders: asArr(raw.folders).map(mapRow).filter((x) => x.name),
     files: asArr(raw.files).map(mapRow).filter((x) => x.name)
@@ -672,9 +710,9 @@ async function scanDriveJunk(letter) {
     "  $script:raw += [pscustomobject]@{key=$key;cat=$cat;label=$label;path=$path;bytes=[int64]$s;mode=$mode;note=$note;protected=$prot;admin=$needAdm}",
     "}",
     "if($exists){",
-    "  Add-Entry 'recycle' 'junk' 'D 盘回收站' ($root + '$RECYCLE.BIN') 'driveRecycle' '清空 D 盘回收站（仅 D 盘，不影响其他盘）；清空后不可恢复' $false $false",
-    "  Add-Entry 'temp1' 'junk' 'D 盘临时目录（D:\\Temp）' ($root + 'Temp') 'contents' '临时文件目录，只删除其中的内容并保留目录本身' $false $false",
-    "  Add-Entry 'temp2' 'junk' 'D 盘临时目录（D:\\Tmp）' ($root + 'Tmp') 'contents' '临时文件目录，只删除其中的内容并保留目录本身' $false $false",
+    "  Add-Entry 'recycle' 'junk' ($L + ' 盘回收站') ($root + '$RECYCLE.BIN') 'driveRecycle' ('清空 ' + $L + ' 盘回收站（仅 ' + $L + ' 盘，不影响其他磁盘）；清空后不可恢复') $false $false",
+    "  Add-Entry 'temp1' 'junk' ($L + ' 盘临时目录（' + $L + ':\\Temp）') ($root + 'Temp') 'contents' '临时文件目录，只删除其中的内容并保留目录本身' $false $false",
+    "  Add-Entry 'temp2' 'junk' ($L + ' 盘临时目录（' + $L + ':\\Tmp）') ($root + 'Tmp') 'contents' '临时文件目录，只删除其中的内容并保留目录本身' $false $false",
     "  Add-Entry 'winbt' 'junk' '旧系统升级暂存（$Windows.~BT）' ($root + '$Windows.~BT') 'whole' '系统升级遗留的暂存目录，可删除；删除后无法继续该次升级或回退' $false $true",
     "  Add-Entry 'winws' 'junk' '旧系统升级暂存（$Windows.~WS）' ($root + '$Windows.~WS') 'whole' '系统升级遗留的暂存目录，可删除；删除后无法继续该次升级或回退' $false $true",
     "  Add-Entry 'winre' 'junk' '系统恢复环境暂存（$WinREAgent）' ($root + '$WinREAgent') 'whole' '系统更新后遗留的恢复环境暂存目录，可删除；需要时会由系统重新生成' $false $true",
@@ -1003,7 +1041,7 @@ async function clean(ids) {
 }
 
 module.exports = {
-  scan, clean, scanDrive,
+  scan, clean, scanDrive, listDrives,
   scanDriveApps, uninstallDriveApp, scanDriveJunk, cleanDriveJunk,
   checkDriveLeftover, removeDriveLeftover,
   _internals: { buildGroups, SAFE_GUARD, FORBIDDEN, parseWinCommand, safeDrivePath, execJunkClean }

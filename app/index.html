@@ -209,8 +209,22 @@ body.eco .bar>i,body.eco .bench-bar>i{transition:none!important}
 
 /* ========== C 盘清理 ========== */
 #viewClean .kpi .bar{margin:12px 0 9px}
-/* ========== D 盘检测（只读） ========== */
+/* ========== 磁盘检测（多盘 / U 盘） ========== */
 #viewDscan .kpi .bar{margin:12px 0 9px}
+.ds-drives{display:grid;grid-template-columns:repeat(auto-fill,minmax(196px,1fr));gap:10px}
+.ds-drive{position:relative;display:flex;flex-direction:column;gap:6px;padding:11px 12px;border-radius:12px;border:1px solid var(--line);background:var(--soft);cursor:pointer;text-align:left;color:var(--text);font:inherit;transition:border-color .15s,box-shadow .15s}
+.ds-drive:hover{border-color:var(--line-2)}
+.ds-drive.active{border-color:var(--indigo);box-shadow:0 0 0 1px var(--indigo) inset;background:var(--soft-2)}
+.ds-drive-top{display:flex;align-items:center;gap:8px;min-width:0}
+.ds-drive-letter{font-family:var(--mono);font-weight:700;font-size:calc(15px * var(--fs,1));flex:none}
+.ds-drive-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:calc(11px * var(--fs,1));color:var(--muted)}
+.ds-drive-tag{flex:none;font-size:calc(10px * var(--fs,1));padding:2px 7px;border-radius:999px;border:1px solid var(--line);color:var(--muted);line-height:1.4}
+.ds-drive-tag.usb{color:var(--amber);border-color:var(--amber)}
+.ds-drive-tag.sys{color:var(--indigo);border-color:var(--indigo)}
+.ds-drive-bar{height:5px;border-radius:999px;background:var(--soft-2);overflow:hidden}
+.ds-drive-bar i{display:block;height:100%;border-radius:999px;background:var(--indigo)}
+.ds-drive-meta{display:flex;justify-content:space-between;gap:8px;font-family:var(--mono);font-size:calc(10px * var(--fs,1));color:var(--muted)}
+.ds-drive-empty{grid-column:1/-1;font-size:calc(12px * var(--fs,1));color:var(--muted);padding:8px 2px}
 .drow{display:flex;align-items:center;gap:12px;padding:10px 2px;border-bottom:1px solid var(--line)}
 .drow:last-child{border-bottom:0}
 .drow-rank{width:24px;flex:none;font-family:var(--mono);font-size:calc(11px * var(--fs,1));color:var(--faint);text-align:right}
@@ -840,7 +854,7 @@ html[data-motion="off"] .nav-btn,html[data-motion="off"] .quick-card,html[data-m
       <button class="nav-btn" data-view="tuneup"><svg class="icon"><use href="#i-gauge"/></svg><span>优化方案</span></button>
       <button class="nav-btn" data-view="services"><svg class="icon"><use href="#i-power"/></svg><span>启动项</span></button>
       <button class="nav-btn" data-view="clean"><svg class="icon"><use href="#i-trash"/></svg><span>C 盘清理</span></button>
-      <button class="nav-btn" data-view="dscan"><svg class="icon"><use href="#i-database"/></svg><span>D 盘检测</span></button>
+      <button class="nav-btn" data-view="dscan"><svg class="icon"><use href="#i-database"/></svg><span>磁盘检测</span></button>
       <div class="nav-group">进阶</div>
       <button class="nav-btn" data-view="games"><svg class="icon"><use href="#i-gamepad"/></svg><span>游戏中心</span></button>
       <button class="nav-btn" data-view="gpu"><svg class="icon"><use href="#i-chip"/></svg><span>显卡加速</span></button>
@@ -1509,16 +1523,47 @@ html[data-motion="off"] .nav-btn,html[data-motion="off"] .quick-card,html[data-m
       </div>
     </section>
 
-    <!-- D 盘检测（只读） -->
+    <!-- 磁盘检测与清理（本地固定磁盘 + U 盘，全部只读检测） -->
     <section id="viewDscan" class="view hidden">
-      <div class="panel card banner" style="margin:0"><svg class="icon"><use href="#i-info"/></svg><span>本页检测 <strong>D 盘</strong>：显示容量与根目录占用排名，并自动检索 D 盘的已安装软件与无用文件。软件卸载会启动它自带的官方卸载程序；清理无用文件需先勾选再二次确认。<strong>未被勾选的项目不会删除</strong>；除此之外，检测过程只读，不会修改 D 盘文件。</span></div>
+      <div class="panel card banner" style="margin:0"><svg class="icon"><use href="#i-info"/></svg><span>本页自动识别本机所有<strong>本地固定磁盘</strong>与<strong>可移动磁盘（U 盘）</strong>：显示各盘容量与占用，按盘检索已安装软件与可清理的无用文件。软件卸载会启动它自带的官方卸载程序；清理无用文件需先勾选再二次确认。<strong>未被勾选的项目不会删除</strong>；容量与占用检测只读，不会修改磁盘文件。</span></div>
+
+      <div class="panel card">
+        <div class="toolbar">
+          <div class="cgroup-head" style="margin:0;cursor:default">
+            <h3 class="panel-title" style="margin:0"><svg class="icon"><use href="#i-database"/></svg>本机磁盘</h3>
+            <span class="pill" id="dsDriveCount">识别中…</span>
+          </div>
+          <div class="opt-actions" style="margin:0">
+            <button class="mini" id="dsDrivesRefreshBtn" onclick="loadDscanDrives(true)"><svg class="icon"><use href="#i-refresh"/></svg>刷新磁盘列表</button>
+          </div>
+        </div>
+        <div id="dsDrives" class="ds-drives" style="margin-top:12px"></div>
+        <div class="hint" id="dsDrivesHint">自动识别所有本地固定磁盘与插入的 U 盘（可移动磁盘）；点击某个磁盘即可切换并扫描它。插入或拔出 U 盘后点击「刷新磁盘列表」更新。</div>
+      </div>
+
+      <div class="panel card">
+        <div class="toolbar">
+          <div class="cgroup-head" style="margin:0;cursor:default">
+            <h3 class="panel-title" style="margin:0"><svg class="icon"><use href="#i-database"/></svg><span id="dsActiveTitle">磁盘占用检测</span></h3>
+            <span class="pill" id="dsBadge">未检测</span>
+          </div>
+          <div class="opt-actions" style="margin:0">
+            <button class="mini" onclick="selectDscanJunk('all')"><svg class="icon"><use href="#i-check"/></svg>全选可清理</button>
+            <button class="mini" onclick="selectDscanJunk('none')">清空选择</button>
+            <button class="mini danger" id="dsCleanBtn" onclick="requestDscanClean()"><svg class="icon"><use href="#i-trash"/></svg>清理选中（0 B）</button>
+            <button class="mini" id="dsFoldBtn" onclick="toggleAllDscanGroups()"><svg class="icon"><use href="#i-chev"/></svg>全部收起</button>
+            <button class="mini" id="dsRescanBtn" onclick="loadDscanInfo(true)"><svg class="icon"><use href="#i-refresh"/></svg>重新检测</button>
+          </div>
+        </div>
+        <div class="hint" id="dsHint">选择上方磁盘后会自动检测一次；会同时读取容量、文件夹 / 大文件排名、已安装软件与无用文件，文件较多时首次可能需要几十秒。</div>
+      </div>
 
       <div class="grid-4">
         <div class="panel card kpi" style="--accent:var(--indigo)">
-          <div class="kpi-head"><span>D 盘总量</span><svg class="icon"><use href="#i-server"/></svg></div>
+          <div class="kpi-head"><span id="dsTotalLabel">磁盘总量</span><svg class="icon"><use href="#i-server"/></svg></div>
           <div class="kpi-value" id="dsTotal">--</div>
           <div class="kpi-sub mono" id="dsTotalSub">尚未检测</div>
-          <div class="src">Win32_LogicalDisk D:</div>
+          <div class="src" id="dsTotalSrc">Win32_LogicalDisk</div>
         </div>
         <div class="panel card kpi" style="--accent:var(--cyan)">
           <div class="kpi-head"><span>已用空间</span><svg class="icon"><use href="#i-chart"/></svg></div>
@@ -1541,27 +1586,10 @@ html[data-motion="off"] .nav-btn,html[data-motion="off"] .quick-card,html[data-m
         </div>
       </div>
 
-      <div class="panel card">
-        <div class="toolbar">
-          <div class="cgroup-head" style="margin:0;cursor:default">
-            <h3 class="panel-title" style="margin:0"><svg class="icon"><use href="#i-database"/></svg>D 盘占用检测</h3>
-            <span class="pill" id="dsBadge">未检测</span>
-          </div>
-          <div class="opt-actions" style="margin:0">
-            <button class="mini" onclick="selectDscanJunk('all')"><svg class="icon"><use href="#i-check"/></svg>全选可清理</button>
-            <button class="mini" onclick="selectDscanJunk('none')">清空选择</button>
-            <button class="mini danger" id="dsCleanBtn" onclick="requestDscanClean()"><svg class="icon"><use href="#i-trash"/></svg>清理选中（0 B）</button>
-            <button class="mini" id="dsFoldBtn" onclick="toggleAllDscanGroups()"><svg class="icon"><use href="#i-chev"/></svg>全部收起</button>
-            <button class="mini" id="dsRescanBtn" onclick="loadDscanInfo(true)"><svg class="icon"><use href="#i-refresh"/></svg>重新检测</button>
-          </div>
-        </div>
-        <div class="hint" id="dsHint">切换到本页时自动检测一次；会同时读取容量、文件夹 / 大文件排名、已安装软件与无用文件，文件较多时首次可能需要几十秒。</div>
-      </div>
-
       <div id="dscanGroups" style="display:grid;gap:12px"></div>
 
       <div class="panel card notice">
-        <b>检测口径：</b>容量来自 Win32_LogicalDisk；文件夹大小按 D 盘根目录下每个一级文件夹递归统计（跳过符号链接与重解析点，无权限读取的目录按已读取部分累计）。已安装软件来自系统注册表卸载项（InstallLocation 或卸载程序位于 D 盘）；无用文件仅检查 D 盘回收站、D:\Temp / D:\Tmp、旧系统升级暂存、Steam 着色器 / 下载缓存，以及 D 盘根目录与下载目录中超过 180 天未修改的安装包 / 压缩包。一键卸载调用软件登记的官方卸载程序并等待其完成后自动刷新；卸载后的残留文件夹只在确认后删除。
+        <b>检测口径：</b>容量来自 Win32_LogicalDisk，列出全部本地固定磁盘（DriveType=3）与可移动磁盘 / U 盘（DriveType=2，以及接口类型为 USB 的磁盘）；文件夹大小按所选磁盘根目录下每个一级文件夹递归统计（跳过符号链接与重解析点，无权限读取的目录按已读取部分累计）。已安装软件来自系统注册表卸载项（InstallLocation 或卸载程序位于所选磁盘）；无用文件仅检查所选磁盘的回收站、&lt;盘符&gt;:\Temp / Tmp、旧系统升级暂存、Steam 着色器 / 下载缓存，以及根目录与下载目录中超过 180 天未修改的安装包 / 压缩包。一键卸载调用软件登记的官方卸载程序并等待其完成后自动刷新；卸载后的残留文件夹只在确认后删除。「清空回收站」只针对所选磁盘，不影响其他磁盘。
       </div>
     </section>
   </main>
@@ -1726,7 +1754,7 @@ html[data-motion="off"] .nav-btn,html[data-motion="off"] .quick-card,html[data-m
           <button data-val="games">游戏中心</button>
           <button data-val="gpu">显卡加速</button>
           <button data-val="clean">C 盘清理</button>
-          <button data-val="dscan">D 盘检测</button>
+          <button data-val="dscan">磁盘检测</button>
         </div>
       </section>
       <section class="set-sec" id="setUpdateSec">
@@ -2082,8 +2110,9 @@ async function confirmClean(){
   updateCleanButton();
 }
 
-/* ---------- D 盘检测、已装软件一键卸载、无用文件清理 ---------- */
+/* ---------- 多磁盘检测、已装软件一键卸载、无用文件清理（固定磁盘 + U 盘） ---------- */
 const dscanState={
+  drives:null,drivesLoading:false,drivesError:'',letter:'D',letterKind:'fixed',
   data:null,loading:false,error:'',
   apps:null,appsLoading:false,appsError:'',
   junk:null,junkLoading:false,junkError:'',
@@ -2091,7 +2120,128 @@ const dscanState={
   uninstalling:null,pollTimer:null,pendingUn:null,pendingLeft:null
 };
 const DSCAN_GROUPS=[['apps','i-server'],['junk','i-trash'],['oldfiles','i-download'],['folders','i-server'],['files','i-database']];
+function dsLetter(){return String(dscanState.letter||'D').toUpperCase().replace(/[^A-Z]/g,'')||'D';}
+function dsLetterKind(){return dscanState.letterKind||'fixed';}
+function dsDriveLabel(L){const k=dsLetterKind();return k==='usb'?(L+' 盘（U 盘）'):(k==='removable'?(L+' 盘（可移动磁盘）'):(L+' 盘'));}
+function dsLabel(){return dsDriveLabel(dsLetter());}
+function dsLeftovers(){return dscanState.leftovers.filter(x=>String(x.letter||'').toUpperCase()===dsLetter());}
 function dsHintEl(text){const d=document.createElement('div');d.className='hint';d.textContent=text;return d;}
+function renderDscanDrives(){
+  const box=$('dsDrives');if(!box)return;
+  const countEl=$('dsDriveCount');
+  const list=dscanState.drives||[];
+  if(countEl)countEl.textContent=dscanState.drivesLoading?'识别中…':(dscanState.drivesError?'识别失败':('共 '+list.length+' 个磁盘'));
+  if(dscanState.drivesError){
+    const e=document.createElement('div');e.className='ds-drive-empty';e.textContent='无法读取磁盘列表：'+dscanState.drivesError;
+    box.replaceChildren(e);return;
+  }
+  if(dscanState.drivesLoading&&!list.length){
+    const e=document.createElement('div');e.className='ds-drive-empty';e.textContent='正在识别本机磁盘与 U 盘…';
+    box.replaceChildren(e);return;
+  }
+  if(!list.length){
+    const e=document.createElement('div');e.className='ds-drive-empty';e.textContent='未识别到本地磁盘或可移动磁盘（U 盘）。';
+    box.replaceChildren(e);return;
+  }
+  box.replaceChildren(...list.map(d=>{
+    const active=d.letter===dsLetter()+':';
+    const btn=document.createElement('button');
+    btn.type='button';
+    btn.className='ds-drive'+(active?' active':'');
+    btn.dataset.letter=d.letter;
+    btn.setAttribute('aria-pressed',String(active));
+    btn.title='点击切换到 '+d.letter+' 并扫描';
+    const top=document.createElement('div');top.className='ds-drive-top';
+    const lt=document.createElement('span');lt.className='ds-drive-letter';lt.textContent=d.letter;
+    const nm=document.createElement('span');nm.className='ds-drive-name';nm.textContent=d.label||(d.kind==='fixed'?(d.letter==='C:'?'系统盘':'本地磁盘'):'可移动磁盘');nm.title=nm.textContent;
+    const tg=document.createElement('span');tg.className='ds-drive-tag'+(d.kind==='usb'?' usb':(d.letter==='C:'?' sys':''));
+    tg.textContent=d.kind==='usb'?'U 盘':(d.kind==='removable'?'可移动':(d.letter==='C:'?'系统':'本地'));
+    top.append(lt,nm,tg);
+    const pct=d.total?Math.max(0,Math.min(100,d.used/d.total*100)):0;
+    const bar=document.createElement('div');bar.className='ds-drive-bar';
+    const fill=document.createElement('i');fill.style.width=pct.toFixed(1)+'%';bar.appendChild(fill);
+    const meta=document.createElement('div');meta.className='ds-drive-meta';
+    const left=document.createElement('span');left.textContent='可用 '+fmtSize(d.free);
+    const right=document.createElement('span');right.textContent='共 '+fmtSize(d.total);
+    meta.append(left,right);
+    btn.append(top,bar,meta);
+    btn.onclick=()=>selectDscanDrive(d.letter);
+    return btn;
+  }));
+}
+async function loadDscanDrives(manual){
+  if(dscanState.drivesLoading)return;
+  if(!desktopApi||typeof desktopApi.driveList!=='function'){
+    dscanState.drivesError='当前环境不支持多磁盘检测（请在桌面程序中使用）';
+    renderDscanDrives();renderDscan();return;
+  }
+  dscanState.drivesLoading=true;dscanState.drivesError='';
+  renderDscanDrives();
+  if(manual)toast('正在识别本机磁盘…','info');
+  try{
+    const r=await desktopApi.driveList();
+    if(r&&r.ok&&r.data&&Array.isArray(r.data.drives)){
+      dscanState.drives=r.data.drives.map(d=>({
+        letter:String(d.letter||'').toUpperCase(),
+        kind:d.kind==='usb'?'usb':(d.kind==='removable'?'removable':'fixed'),
+        label:d.label||'',fs:d.fs||'',
+        total:Number(d.total)||0,free:Number(d.free)||0,used:Number(d.used)||Math.max(0,(Number(d.total)||0)-(Number(d.free)||0))
+      })).filter(d=>/^[A-Z]:$/.test(d.letter));
+      const cur=dsLetter()+':';
+      let pick=dscanState.drives.find(d=>d.letter===cur);
+      const changed=!pick||!dscanState.data;
+      if(!pick){
+        pick=dscanState.drives.find(d=>d.letter==='D:')||dscanState.drives.find(d=>d.kind==='fixed'&&d.letter!=='C:')||dscanState.drives.find(d=>d.kind==='fixed')||dscanState.drives[0];
+      }
+      dscanState.drivesLoading=false;
+      renderDscanDrives();
+      if(pick){
+        const nextL=pick.letter.replace(':','');
+        if(nextL!==dsLetter()||changed){selectDscanDrive(pick.letter,true);}
+        else renderDscan();
+      }else{
+        dscanState.data=null;dscanState.error='';renderDscan();
+      }
+      if(manual)toast(dscanState.drives.length?('已识别到 '+dscanState.drives.length+' 个磁盘'):'未识别到可用磁盘','success');
+    }else{
+      dscanState.drivesError=(r&&r.error)||'读取磁盘列表失败';
+      dscanState.drivesLoading=false;renderDscanDrives();renderDscan();
+    }
+  }catch(e){
+    dscanState.drivesError=String((e&&e.message)||e);
+    dscanState.drivesLoading=false;renderDscanDrives();renderDscan();
+  }
+}
+function resetDscanDriveState(){
+  stopUninstallPoll();
+  dscanState.data=null;dscanState.error='';dscanState.loading=false;
+  dscanState.apps=null;dscanState.appsLoading=false;dscanState.appsError='';
+  dscanState.junk=null;dscanState.junkLoading=false;dscanState.junkError='';
+  dscanState.sel.clear();dscanState.collapsed.clear();
+  dscanState.uninstalling=null;dscanState.pendingUn=null;dscanState.pendingLeft=null;
+}
+function selectDscanDrive(letter,force){
+  const L=String(letter||'D').toUpperCase().replace(/[^A-Z]/g,'')||'D';
+  if(L===dsLetter()&&dscanState.data&&!force)return;
+  const drv=(dscanState.drives||[]).find(d=>d.letter===L+':');
+  if(!drv&&(dscanState.drives||[]).length&&!force){
+    toast('未找到 '+L+': 磁盘，可能已拔出','warn');
+    return;
+  }
+  const sameLetter=L===dsLetter();
+  dscanState.letter=L;
+  dscanState.letterKind=drv?drv.kind:'fixed';
+  if(!sameLetter||force)resetDscanDriveState();
+  renderDscanDrives();
+  renderDscan();
+  if(desktopApi&&typeof desktopApi.driveScan==='function')loadDscanInfo(false);
+}
+function syncDscanDriveFromData(){
+  const d=dscanState.data;if(!d||!d.drive||!d.drive.exists)return;
+  const L=dsLetter()+':';
+  const it=(dscanState.drives||[]).find(x=>x.letter===L);
+  if(it){it.total=d.drive.total;it.free=d.drive.free;it.used=d.drive.used;}
+}
 function dscanFoldShell(key,title,icon,pillText){
   const collapsed=dscanState.collapsed.has(key);
   const card=document.createElement('div');
@@ -2122,7 +2272,7 @@ function dscanCard(key,title,icon,rows,kind){
   const shell=dscanFoldShell(key,title,icon,'前 '+rows.length+' 项 · '+fmtB(total));
   const body=shell.body;
   if(!rows.length){
-    body.appendChild(dsHintEl(kind==='folders'?'D 盘根目录下没有检测到文件夹。':'D 盘根目录下没有检测到文件。'));
+    body.appendChild(dsHintEl(dsLabel()+'根目录下没有检测到'+(kind==='folders'?'文件夹':'文件')+'。'));
   }else{
     const list=document.createElement('div');list.className='citems';
     rows.forEach((r,idx)=>{
@@ -2139,7 +2289,7 @@ function dscanCard(key,title,icon,rows,kind){
       }
       const size=document.createElement('span');size.className='drow-size';
       size.textContent=fmtB(r.bytes);
-      if(base>0){const em=document.createElement('em');em.textContent=(r.bytes/base*100).toFixed(1)+'% 占 D 盘';size.appendChild(em);}
+      if(base>0){const em=document.createElement('em');em.textContent=(r.bytes/base*100).toFixed(1)+'% 占 '+dsLabel();size.appendChild(em);}
       row.append(rank,main,size);
       list.appendChild(row);
     });
@@ -2208,13 +2358,14 @@ function dscanJunkRow(it){
 }
 function dscanAppsCard(){
   const st=dscanState;
+  const lbl=dsLabel();
   const apps=st.apps||[];
-  const shell=dscanFoldShell('apps','D 盘已安装软件（一键卸载）','i-server',(st.appsLoading&&!st.apps)?'检索中…':('共 '+apps.length+' 款'));
+  const shell=dscanFoldShell('apps',lbl+'已安装软件（一键卸载）','i-server',(st.appsLoading&&!st.apps)?'检索中…':('共 '+apps.length+' 款'));
   const body=shell.body;
-  body.appendChild(dsHintEl('从注册表读取安装位置在 D 盘的软件。点击「卸载」会启动该软件自带的官方卸载程序（可能弹出确认窗口或用户账户控制），本程序不会代替它删除个人文件与存档；卸载完成后会自动检查原安装目录是否有残留。'));
+  body.appendChild(dsHintEl('从注册表读取安装位置在 '+lbl+' 的软件。点击「卸载」会启动该软件自带的官方卸载程序（可能弹出确认窗口或用户账户控制），本程序不会代替它删除个人文件与存档；卸载完成后会自动检查原安装目录是否有残留。'));
   if(st.appsError&&!(st.apps&&st.apps.length)){body.appendChild(dsHintEl('检索失败：'+st.appsError));return shell.card;}
-  if(st.appsLoading&&!st.apps){body.appendChild(dsHintEl('正在检索 D 盘已安装软件…'));return shell.card;}
-  if(!apps.length){body.appendChild(dsHintEl('本机注册表未发现安装在 D 盘的软件。'));return shell.card;}
+  if(st.appsLoading&&!st.apps){body.appendChild(dsHintEl('正在检索 '+lbl+' 已安装软件…'));return shell.card;}
+  if(!apps.length){body.appendChild(dsHintEl('本机注册表未发现安装在 '+lbl+' 的软件。'));return shell.card;}
   const list=document.createElement('div');list.className='citems';
   apps.forEach((a,idx)=>{
     const row=document.createElement('div');row.className='drow';
@@ -2251,7 +2402,7 @@ function dscanJunkCard(key,title,icon,desc,emptyText){
   const body=shell.body;
   if(desc)body.appendChild(dsHintEl(desc));
   if(st.junkError&&!all.length){body.appendChild(dsHintEl('检索失败：'+st.junkError));return shell.card;}
-  if(loading){body.appendChild(dsHintEl('正在检索 D 盘无用文件…'));return shell.card;}
+  if(loading){body.appendChild(dsHintEl('正在检索 '+dsLabel()+' 无用文件…'));return shell.card;}
   if(!items.length){body.appendChild(dsHintEl(emptyText));return shell.card;}
   const list=document.createElement('div');list.className='citems';
   items.forEach(it=>list.appendChild(dscanJunkRow(it)));
@@ -2259,15 +2410,16 @@ function dscanJunkCard(key,title,icon,desc,emptyText){
   return shell.card;
 }
 function dscanLeftoversCard(){
+  const los=dsLeftovers();
   const card=document.createElement('div');card.className='panel card';
   const head=document.createElement('div');head.className='cgroup-head';head.style.cursor='default';
   const t=document.createElement('h3');t.className='panel-title';t.style.margin='0';
   t.innerHTML='<svg class="icon"><use href="#i-info"/></svg>卸载后的残留文件夹';
-  const pill=document.createElement('span');pill.className='pill';pill.textContent=dscanState.leftovers.length+' 项';
+  const pill=document.createElement('span');pill.className='pill';pill.textContent=los.length+' 项';
   head.append(t,pill);card.appendChild(head);
   card.appendChild(dsHintEl('以下文件夹是刚完成卸载的软件原安装目录，卸载程序结束后仍然存在。请确认其中没有需要保留的配置或存档，再决定是否删除。'));
   const list=document.createElement('div');list.className='citems';
-  dscanState.leftovers.forEach((it,idx)=>{
+  los.forEach((it,idx)=>{
     const row=document.createElement('div');row.className='drow';
     const main=document.createElement('div');main.className='drow-main';
     const b=document.createElement('b');b.textContent=it.appName;b.title=it.appName;
@@ -2306,20 +2458,29 @@ function toggleAllDscanGroups(){
   if(allCollapsed)dscanState.collapsed.clear();else DSCAN_GROUPS.forEach(g=>dscanState.collapsed.add(g[0]));
   renderDscan();
 }
-function applyDriveTotals(t){
+function applyDriveTotals(t,letter){
   if(!t||!(t.total>0))return;
-  if(!dscanState.data||!dscanState.data.drive||!dscanState.data.drive.exists)return;
-  const d=dscanState.data.drive;
-  d.total=t.total;d.free=t.free;d.used=Math.max(0,t.total-t.free);
+  const L=(letter||dsLetter());
+  const dv=(dscanState.drives||[]).find(x=>x.letter===L+':');
+  if(dv){dv.total=t.total;dv.free=t.free;dv.used=Math.max(0,t.total-t.free);}
+  if(dscanState.data&&dscanState.data.drive&&dscanState.data.drive.exists&&dsLetter()===L&&dscanState.data.letter===L+':'){
+    const d=dscanState.data.drive;
+    d.total=t.total;d.free=t.free;d.used=Math.max(0,t.total-t.free);
+  }
+  renderDscanDrives();
 }
 function renderDscan(){
   const d=dscanState.data;
   const badge=$('dsBadge');
   const drv=d&&d.drive;
+  const L=dsLetter(),lbl=dsLabel();
+  if($('dsTotalLabel'))setText('dsTotalLabel',lbl+'总量');
+  if($('dsTotalSrc'))setText('dsTotalSrc','Win32_LogicalDisk '+L+':');
+  if($('dsActiveTitle'))setText('dsActiveTitle',(dscanState.drives&&dscanState.drives.length)?(lbl+'占用检测'):'磁盘占用检测');
   if(drv&&drv.exists){
     const pct=drv.total?Math.min(100,drv.used/drv.total*100):0;
     setText('dsTotal',fmtSize(drv.total));
-    setText('dsTotalSub',(drv.letter||'D:')+' 本地固定磁盘');
+    setText('dsTotalSub',(drv.letter||(L+':'))+(dsLetterKind()==='fixed'?' 本地固定磁盘':' 可移动磁盘 / U 盘'));
     setText('dsUsed',fmtSize(drv.used));
     setText('dsUsedSub',pct.toFixed(1)+'% 已用');
     setWidth('dsUsedBar',pct);
@@ -2330,12 +2491,24 @@ function renderDscan(){
     if(badge)badge.textContent=d.scannedAt?('检测于 '+new Date(d.scannedAt).toLocaleTimeString('zh-CN',{hour12:false})):'已检测';
   }else{
     ['dsTotal','dsUsed','dsFree','dsFs'].forEach(id=>setText(id,'--'));
-    setText('dsTotalSub',dscanState.loading?'检测中…':'未检测到 D 盘');
+    setText('dsTotalSub',dscanState.loading?'检测中…':(dscanState.drives&&dscanState.drives.length?('未检测到 '+lbl):'尚未选择磁盘'));
     setText('dsUsedSub','--');setText('dsFreeSub','--');setText('dsFsSub','--');
     setWidth('dsUsedBar',0);
-    if(badge)badge.textContent=dscanState.loading?'检测中…':'未检测';
+    if(badge)badge.textContent=dscanState.loading?'检测中…':((dscanState.drives&&dscanState.drives.length)?'未检测':'未识别');
   }
   const box=$('dscanGroups');if(!box)return;
+  if(!dscanState.drives||!dscanState.drives.length){
+    box.replaceChildren();
+    if(!dscanState.drivesLoading){
+      const c=document.createElement('div');c.className='panel card';
+      const e=document.createElement('div');e.className='empty';
+      e.textContent=dscanState.drivesError?('无法读取磁盘列表：'+dscanState.drivesError):'未识别到本地固定磁盘或可移动磁盘（U 盘）。插入 U 盘后点击「刷新磁盘列表」重试。';
+      c.appendChild(e);box.appendChild(c);
+      setText('dsHint',dscanState.drivesError?('磁盘列表读取失败：'+dscanState.drivesError):'未识别到可检测的磁盘。');
+    }else setText('dsHint','正在识别本机磁盘与 U 盘…');
+    syncDscanFoldBtn();updateDscanCleanBtn();
+    return;
+  }
   if(dscanState.error){
     box.replaceChildren();
     setText('dsHint','检测失败：'+dscanState.error);
@@ -2344,7 +2517,7 @@ function renderDscan(){
   }
   if(!d){
     box.replaceChildren();
-    setText('dsHint',dscanState.loading?'正在检测 D 盘…首次扫描需要遍历 D 盘文件并检索已装软件 / 无用文件，请稍候。':'尚未检测 D 盘，点击「重新检测」开始。');
+    setText('dsHint',dscanState.loading?('正在检测 '+lbl+'…首次扫描需要遍历该盘文件并检索已装软件 / 无用文件，请稍候。'):('尚未检测 '+lbl+'，点击「重新检测」开始。'));
     syncDscanFoldBtn();updateDscanCleanBtn();
     return;
   }
@@ -2352,21 +2525,21 @@ function renderDscan(){
     box.replaceChildren();
     const c=document.createElement('div');c.className='panel card';
     const e=document.createElement('div');e.className='empty';
-    e.textContent=(drv&&drv.reason)||'未检测到 D 盘：本机没有 D: 本地固定磁盘。';
+    e.textContent=(drv&&drv.reason)||('未检测到 '+lbl+'：该磁盘可能已被拔出或不可用。');
     c.appendChild(e);box.appendChild(c);
-    setText('dsHint','本机没有可检测的 D 盘本地固定磁盘；如需查看其他磁盘，可在「系统信息」页查看全部卷。');
+    setText('dsHint','未检测到 '+lbl+'：请确认磁盘已连接，或在「本机磁盘」中重新选择其他磁盘。');
     syncDscanFoldBtn();updateDscanCleanBtn();
     return;
   }
   const folders=d.folders||[],files=d.files||[];
   const nodes=[];
-  if(dscanState.leftovers.length)nodes.push(dscanLeftoversCard());
+  if(dsLeftovers().length)nodes.push(dscanLeftoversCard());
   nodes.push(
     dscanAppsCard(),
-    dscanJunkCard('junk','D 盘无用文件（自动检索）','i-trash','自动检索 D 盘回收站、临时目录、旧系统升级暂存与 Steam 着色器 / 下载缓存等可丢弃或可再生成的内容；每项可单独勾选，未勾选不会动。「D 盘回收站」会清空整个 D 盘回收站（不影响其他盘）。','D 盘未检测到回收站、临时目录、升级暂存或 Steam 缓存等无用文件。'),
-    dscanJunkCard('oldfiles','长期未修改的安装包 / 压缩包','i-download','位于 D 盘根目录及 Downloads / 下载 / 安装包 / 软件安装包 目录、超过 180 天未修改的安装包与压缩包；仅作为候选列出，默认不勾选，请确认不再需要后再清理。','未发现超过 180 天未修改的安装包或压缩包。'),
-    dscanCard('folders','D 盘文件夹占用（按大小排序，前 '+folders.length+' 个）','i-server',folders,'folders'),
-    dscanCard('files','D 盘大文件（按大小排序，前 '+files.length+' 个）','i-database',files,'files')
+    dscanJunkCard('junk',lbl+'无用文件（自动检索）','i-trash','自动检索 '+lbl+' 回收站、临时目录、旧系统升级暂存与 Steam 着色器 / 下载缓存等可丢弃或可再生成的内容；每项可单独勾选，未勾选不会动。「'+lbl+'回收站」只清空该盘回收站（不影响其他磁盘）。',lbl+' 未检测到回收站、临时目录、升级暂存或 Steam 缓存等无用文件。'),
+    dscanJunkCard('oldfiles','长期未修改的安装包 / 压缩包','i-download','位于 '+lbl+' 根目录及 Downloads / 下载 / 安装包 / 软件安装包 目录、超过 180 天未修改的安装包与压缩包；仅作为候选列出，默认不勾选，请确认不再需要后再清理。','未发现超过 180 天未修改的安装包或压缩包。'),
+    dscanCard('folders',lbl+'文件夹占用（按大小排序，前 '+folders.length+' 个）','i-server',folders,'folders'),
+    dscanCard('files',lbl+'大文件（按大小排序，前 '+files.length+' 个）','i-database',files,'files')
   );
   box.replaceChildren(...nodes);
   const appsCount=(dscanState.apps&&dscanState.apps.length)||0;
@@ -2375,7 +2548,7 @@ function renderDscan(){
   let tail='';
   if(!dscanState.appsError)tail+='；已安装软件 '+appsCount+' 款';
   if(!dscanState.junkError)tail+='、无用文件 '+junkItems.length+' 项（约 '+fmtB(junkBytes)+'）';
-  setText('dsHint','检测完成：D 盘共 '+fmtSize(drv.total)+'，已用 '+fmtSize(drv.used)+'，可用 '+fmtSize(drv.free)+'；根目录有 '+(d.folderCount||0)+' 个文件夹、'+(d.fileCount||0)+' 个文件'+tail+'。点击分组标题可收起 / 展开。');
+  setText('dsHint','检测完成：'+lbl+'共 '+fmtSize(drv.total)+'，已用 '+fmtSize(drv.used)+'，可用 '+fmtSize(drv.free)+'；根目录有 '+(d.folderCount||0)+' 个文件夹、'+(d.fileCount||0)+' 个文件'+tail+'。点击分组标题可收起 / 展开。');
   syncDscanFoldBtn();
   updateDscanCleanBtn();
 }
@@ -2386,15 +2559,16 @@ function addDscanLeftover(it){
   if(!it||!it.path)return;
   const key=String(it.path).toLowerCase();
   if(dscanState.leftovers.some(x=>String(x.path).toLowerCase()===key))return;
-  dscanState.leftovers.unshift(it);
+  dscanState.leftovers.unshift(Object.assign({letter:dsLetter()},it));
 }
 async function checkAndAddLeftover(fin){
+  const L=fin.letter||dsLetter();
   const done=()=>toast('「'+fin.name+'」已从已装软件列表移除','success');
   if(!fin.location||!desktopApi||typeof desktopApi.driveLeftoverCheck!=='function'){done();return;}
   try{
-    const r=await desktopApi.driveLeftoverCheck('D',fin.location);
+    const r=await desktopApi.driveLeftoverCheck(L,fin.location);
     if(r&&r.ok&&r.data&&r.data.exists){
-      addDscanLeftover({appName:fin.name,path:r.data.path||fin.location,bytes:r.data.bytes||0});
+      addDscanLeftover({letter:L,appName:fin.name,path:r.data.path||fin.location,bytes:r.data.bytes||0});
       toast('「'+fin.name+'」卸载完成；原安装目录仍有残留（'+fmtB(r.data.bytes||0)+'），已在页面顶部列出，请确认后再删除','success');
     }else done();
   }catch(e){done();}
@@ -2402,7 +2576,8 @@ async function checkAndAddLeftover(fin){
 }
 function startUninstallPoll(app){
   stopUninstallPoll();
-  dscanState.uninstalling={id:app.id,name:app.name,location:app.location||'',startedAt:Date.now(),polls:0,busy:false};
+  const L=app.letter||dsLetter();
+  dscanState.uninstalling={id:app.id,letter:L,name:app.name,location:app.location||'',startedAt:Date.now(),polls:0,busy:false};
   renderDscan();
   dscanState.pollTimer=setInterval(async()=>{
     const cur=dscanState.uninstalling;
@@ -2411,18 +2586,16 @@ function startUninstallPoll(app){
     cur.busy=true;cur.polls++;
     let list=null;
     try{
-      const r=await desktopApi.driveApps('D');
+      const r=await desktopApi.driveApps(cur.letter);
       if(r&&r.ok&&r.data&&Array.isArray(r.data.apps))list=r.data.apps;
     }catch(e){}
     cur.busy=false;
     if(dscanState.uninstalling!==cur)return;
     if(list&&!list.some(a=>a.id===cur.id)){
       stopUninstallPoll();
-      dscanState.apps=list;
-      dscanState.uninstalling=null;
-      renderDscan();
+      if(dsLetter()===cur.letter){dscanState.apps=list;dscanState.uninstalling=null;renderDscan();}
       await checkAndAddLeftover(cur);
-      refreshDscanExtras();
+      if(dsLetter()===cur.letter)refreshDscanExtras();
       return;
     }
     if(cur.polls>=50){
@@ -2436,47 +2609,59 @@ function startUninstallPoll(app){
 async function loadDscanInfo(manual){
   if(dscanState.loading)return;
   if(!desktopApi||typeof desktopApi.driveScan!=='function'){
-    dscanState.error='当前环境不支持 D 盘检测（请在桌面程序中使用）';renderDscan();return;
+    dscanState.error='当前环境不支持磁盘检测（请在桌面程序中使用）';renderDscan();return;
   }
+  const L=dsLetter(),lbl=dsLabel();
   dscanState.loading=true;dscanState.error='';dscanState.appsError='';dscanState.junkError='';
   dscanState.appsLoading=true;dscanState.junkLoading=true;
   renderDscan();
-  if(manual)toast('正在检测 D 盘…','info');
+  if(manual)toast('正在检测 '+lbl+'…','info');
   try{
     const catchR=(e)=>({ok:false,error:String((e&&e.message)||e)});
     const [r,ra,rj]=await Promise.all([
-      desktopApi.driveScan('D').catch(catchR),
-      typeof desktopApi.driveApps==='function'?desktopApi.driveApps('D').catch(catchR):Promise.resolve({ok:false,error:'当前环境不支持'}),
-      typeof desktopApi.driveJunk==='function'?desktopApi.driveJunk('D').catch(catchR):Promise.resolve({ok:false,error:'当前环境不支持'})
+      desktopApi.driveScan(L).catch(catchR),
+      typeof desktopApi.driveApps==='function'?desktopApi.driveApps(L).catch(catchR):Promise.resolve({ok:false,error:'当前环境不支持'}),
+      typeof desktopApi.driveJunk==='function'?desktopApi.driveJunk(L).catch(catchR):Promise.resolve({ok:false,error:'当前环境不支持'})
     ]);
+    if(dsLetter()!==L)return;
     if(r&&r.ok){
       dscanState.data=r.data;
       const gb=r.data&&r.data.drive&&r.data.drive.exists?((r.data.drive.used||0)/1073741824).toFixed(1):'0';
-      addLog('[DSCAN] D: '+gb+' GB used','info');
+      addLog('[DSCAN] '+L+': '+gb+' GB used','info');
     }else dscanState.error=(r&&r.error)||'检测失败';
     if(ra&&ra.ok)dscanState.apps=(ra.data&&ra.data.apps)||[];
     else dscanState.appsError=(ra&&ra.error)||'检索已安装软件失败';
     if(rj&&rj.ok)dscanState.junk=rj.data;
     else dscanState.junkError=(rj&&rj.error)||'检索无用文件失败';
-  }catch(e){dscanState.error=String((e&&e.message)||e);}
+  }catch(e){
+    if(dsLetter()!==L)return;
+    dscanState.error=String((e&&e.message)||e);
+  }
   dscanState.loading=false;dscanState.appsLoading=false;dscanState.junkLoading=false;
   pruneDscanSelection();
+  syncDscanDriveFromData();
+  renderDscanDrives();
   renderDscan();
-  if(manual&&!dscanState.error)toast(dscanState.data&&dscanState.data.drive&&dscanState.data.drive.exists?'D 盘检测完成':'本机未检测到 D 盘','success');
+  if(manual&&!dscanState.error)toast(dscanState.data&&dscanState.data.drive&&dscanState.data.drive.exists?(lbl+'检测完成'):('未检测到 '+lbl),'success');
 }
 async function refreshDscanExtras(){
+  const L=dsLetter();
   dscanState.appsLoading=true;dscanState.junkLoading=true;
   try{
     const catchR=(e)=>({ok:false,error:String((e&&e.message)||e)});
     const [ra,rj]=await Promise.all([
-      typeof desktopApi.driveApps==='function'?desktopApi.driveApps('D').catch(catchR):Promise.resolve({ok:false,error:'当前环境不支持'}),
-      typeof desktopApi.driveJunk==='function'?desktopApi.driveJunk('D').catch(catchR):Promise.resolve({ok:false,error:'当前环境不支持'})
+      typeof desktopApi.driveApps==='function'?desktopApi.driveApps(L).catch(catchR):Promise.resolve({ok:false,error:'当前环境不支持'}),
+      typeof desktopApi.driveJunk==='function'?desktopApi.driveJunk(L).catch(catchR):Promise.resolve({ok:false,error:'当前环境不支持'})
     ]);
+    if(dsLetter()!==L)return;
     if(ra&&ra.ok){dscanState.apps=(ra.data&&ra.data.apps)||[];dscanState.appsError='';}
     else dscanState.appsError=(ra&&ra.error)||'检索已安装软件失败';
     if(rj&&rj.ok){dscanState.junk=rj.data;dscanState.junkError='';}
     else dscanState.junkError=(rj&&rj.error)||'检索无用文件失败';
-  }catch(e){dscanState.appsError=String((e&&e.message)||e);dscanState.junkError=String((e&&e.message)||e);}
+  }catch(e){
+    if(dsLetter()!==L)return;
+    dscanState.appsError=String((e&&e.message)||e);dscanState.junkError=String((e&&e.message)||e);
+  }
   dscanState.appsLoading=false;dscanState.junkLoading=false;
   pruneDscanSelection();
   renderDscan();
@@ -2505,14 +2690,15 @@ function closeUninstall(){
 async function confirmUninstall(){
   const a=dscanState.pendingUn;if(!a)return;
   if(dscanState.uninstalling){closeUninstall();return;}
+  const L=dsLetter();
   const btn=$('dsUnOk');
   if(btn){btn.disabled=true;btn.textContent='正在启动…';}
   try{
-    const r=await desktopApi.driveUninstall('D',a.id);
+    const r=await desktopApi.driveUninstall(L,a.id);
     if(r&&r.ok){
       closeUninstall();
       toast('已启动「'+a.name+'」的卸载程序，请按界面提示完成；完成后会自动刷新列表','info');
-      startUninstallPoll({id:a.id,name:a.name,location:(r.app&&r.app.location)||a.location||''});
+      startUninstallPoll({id:a.id,letter:L,name:a.name,location:(r.app&&r.app.location)||a.location||''});
     }else toast((r&&r.error)||'无法启动卸载程序','error');
   }catch(e){toast(String((e&&e.message)||e),'error');}
   if(btn){btn.disabled=false;btn.innerHTML='<svg class="icon"><use href="#i-trash"/></svg>开始卸载';}
@@ -2521,13 +2707,15 @@ async function confirmUninstall(){
 function requestDscanClean(){
   const ids=[...dscanState.sel];
   if(!ids.length){toast('请先勾选要清理的项目','error');return;}
+  const lbl=dsLabel();
   const items=((dscanState.junk&&dscanState.junk.items)||[]).filter(x=>dscanState.sel.has(x.id));
   const bytes=items.reduce((s,x)=>s+(x.bytes||0),0);
   const hasRecycle=items.some(x=>x.mode==='driveRecycle');
+  setText('dsCleanTitle','确认清理 '+lbl+' 无用文件');
   const box=$('dsCleanText');
   if(box){
     box.innerHTML='将删除 <b>'+ids.length+' 项</b>，预计释放 <b>'+fmtB(bytes)+'</b>。'
-      +(hasRecycle?'<br>其中包含<b>清空 D 盘回收站</b>（仅 D 盘，不影响其他盘）。':'')
+      +(hasRecycle?('<br>其中包含<b>清空 '+esc(lbl)+'回收站</b>（仅清空该磁盘的回收站，不影响其他磁盘）。'):'')
       +'<br>清理后不可恢复；Steam 着色器缓存等可再生成内容会在使用时重新生成。';
   }
   const btn=$('dsCleanOk');if(btn){btn.disabled=false;btn.innerHTML='<svg class="icon"><use href="#i-trash"/></svg>确认清理';}
@@ -2539,25 +2727,30 @@ function cancelDscanClean(){
 async function confirmDscanClean(){
   const ids=[...dscanState.sel];if(!ids.length){cancelDscanClean();return;}
   if(!desktopApi||typeof desktopApi.driveClean!=='function'){toast('当前环境不支持清理','error');return;}
+  const L=dsLetter();
   const btn=$('dsCleanOk');if(btn){btn.disabled=true;btn.textContent='正在清理…';}
   try{
-    const r=await desktopApi.driveClean('D',ids);
+    const r=await desktopApi.driveClean(L,ids);
     if(r&&r.ok){
       cancelDscanClean();
-      applyDriveTotals(r.drive);
-      const rows=Array.isArray(r.items)?r.items:[];
-      rows.forEach(x=>{if(x&&!(x.failed>0))dscanState.sel.delete(x.id);});
-      const failedCount=rows.filter(x=>x&&x.failed>0).length;
-      toast('已清理，释放 '+fmtB(r.freed)+(failedCount?('；'+failedCount+' 项部分失败（可能被占用或需要管理员权限）'):''),'success');
-      renderDscan();
-      refreshDscanExtras();
+      applyDriveTotals(r.drive,L);
+      if(dsLetter()===L){
+        const rows=Array.isArray(r.items)?r.items:[];
+        rows.forEach(x=>{if(x&&!(x.failed>0))dscanState.sel.delete(x.id);});
+        const failedCount=rows.filter(x=>x&&x.failed>0).length;
+        toast('已清理 '+L+': 盘，释放 '+fmtB(r.freed)+(failedCount?('；'+failedCount+' 项部分失败（可能被占用或需要管理员权限）'):''),'success');
+        renderDscan();
+        refreshDscanExtras();
+      }else{
+        toast('已清理 '+L+': 盘，释放 '+fmtB(r.freed),'success');
+      }
     }else toast((r&&r.error)||'清理失败','error');
   }catch(e){toast(String((e&&e.message)||e),'error');}
   if(btn){btn.disabled=false;btn.innerHTML='<svg class="icon"><use href="#i-trash"/></svg>确认清理';}
 }
 /* 卸载残留文件夹确认与删除 */
 function openLeftover(idx){
-  const it=dscanState.leftovers[idx];if(!it)return;
+  const it=dsLeftovers()[idx];if(!it)return;
   dscanState.pendingLeft=it;
   setText('dsLeftTitle','删除卸载残留文件夹');
   const box=$('dsLeftText');
@@ -2577,16 +2770,19 @@ function closeLeftover(){
 async function confirmLeftover(){
   const it=dscanState.pendingLeft;if(!it)return;
   if(!desktopApi||typeof desktopApi.driveLeftoverRemove!=='function'){toast('当前环境不支持该操作','error');return;}
+  const L=it.letter||dsLetter();
   const btn=$('dsLeftOk');if(btn){btn.disabled=true;btn.textContent='正在删除…';}
   try{
-    const r=await desktopApi.driveLeftoverRemove('D',it.path);
+    const r=await desktopApi.driveLeftoverRemove(L,it.path);
     if(r&&r.ok){
       closeLeftover();
-      applyDriveTotals(r.drive);
+      applyDriveTotals(r.drive,L);
       dscanState.leftovers=dscanState.leftovers.filter(x=>x.path!==it.path);
       toast(r.missing?'文件夹已不存在':('已删除残留文件夹'+(r.freed>0?('，释放 '+fmtB(r.freed)):'')+(r.failed>0?'（部分文件未能删除，可能被占用）':'')),r.failed>0?'warn':'success');
-      renderDscan();
-      refreshDscanExtras();
+      if(dsLetter()===L){
+        renderDscan();
+        refreshDscanExtras();
+      }
     }else toast((r&&r.error)||'删除失败','error');
   }catch(e){toast(String((e&&e.message)||e),'error');}
   if(btn){btn.disabled=false;btn.innerHTML='<svg class="icon"><use href="#i-trash"/></svg>删除残留';}
@@ -3138,7 +3334,11 @@ function switchView(view){
   else if(view==='games'){if(!gmState.games.length&&!gmState.loading)loadGames();}
   else if(view==='gpu'){setTimeout(ensureGpuContext,0);}
   else if(view==='clean'){if(!cleanState.data&&!cleanState.loading)loadCleanInfo();else updateCleanButton();}
-  else if(view==='dscan'){if(!dscanState.data&&!dscanState.loading&&!dscanState.error)loadDscanInfo(false);}
+  else if(view==='dscan'){
+    if(!dscanState.drives&&!dscanState.drivesLoading&&!dscanState.drivesError)loadDscanDrives(false);
+    else if(dscanState.drives&&dscanState.drives.length&&!dscanState.data&&!dscanState.loading&&!dscanState.error)loadDscanInfo(false);
+    else renderDscanDrives();
+  }
   else if(view==='monitor'){requestAnimationFrame(resizeChart);}
 }
 function updateHome(){
@@ -3436,7 +3636,7 @@ window.toggleTheme=function(){
 const PREF_DEF={width:'normal',density:'cozy',motion:'on',font:'normal',theme:'dark',start:'home'};
 const FONT_LEVELS=['small','normal','large','xlarge'];
 const FONT_LABELS={small:'小',normal:'标准',large:'大',xlarge:'特大'};
-const PREF_VIEW={home:'电脑概览',sys:'系统信息',monitor:'监控中心',services:'启动项管理',optimize:'一键优化',tuneup:'优化方案',games:'游戏中心',gpu:'显卡加速',clean:'C 盘清理',dscan:'D 盘检测'};
+const PREF_VIEW={home:'电脑概览',sys:'系统信息',monitor:'监控中心',services:'启动项管理',optimize:'一键优化',tuneup:'优化方案',games:'游戏中心',gpu:'显卡加速',clean:'C 盘清理',dscan:'磁盘检测'};
 const prefs=(function(){
   let raw={};
   try{raw=JSON.parse(localStorage.getItem(LS_PREF)||'{}')||{};}catch(e){raw={};}
@@ -4353,6 +4553,8 @@ window.selectClean=selectClean;
 window.toggleCleanCollapse=toggleCleanCollapse;
 window.toggleAllCleanGroups=toggleAllCleanGroups;
 window.loadDscanInfo=loadDscanInfo;
+window.loadDscanDrives=loadDscanDrives;
+window.selectDscanDrive=selectDscanDrive;
 window.toggleDscanCollapse=toggleDscanCollapse;
 window.toggleAllDscanGroups=toggleAllDscanGroups;
 window.selectDscanJunk=selectDscanJunk;
