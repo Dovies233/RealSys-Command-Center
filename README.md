@@ -4,7 +4,7 @@ Windows 桌面系统管理与优化工具，基于 Electron 32 构建，支持�
 
 - 官网：<https://dovies233.github.io/RealSys-Command-Center/>
 - 最新版本下载：<https://github.com/Dovies233/RealSys-Command-Center/releases/latest>
-- 当前版本：2.1.0（Windows x64）
+- 当前版本：2.2.0（Windows x64）
 
 ## 功能
 
