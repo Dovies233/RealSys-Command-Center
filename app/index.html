@@ -1469,7 +1469,7 @@ html[data-motion="off"] .nav-btn,html[data-motion="off"] .quick-card,html[data-m
           </div>
         </div>
         <div id="dsDrives" class="ds-drives" style="margin-top:12px"></div>
-        <div class="hint" id="dsDrivesHint">自动识别所有本地固定磁盘与插入的 U 盘（可移动磁盘）；点击某个磁盘即可切换并扫描它，C 盘会额外加载系统缓存与残留分组。插入或拔出 U 盘后点击「刷新磁盘列表」更新。</div>
+        <div class="hint" id="dsDrivesHint">自动识别所有本地固定磁盘与插入的 U 盘（可移动磁盘）；点击某个磁盘即可切换并扫描它，C 盘会额外加载系统缓存与残留分组。插入或拔出 U 盘后会自动更新磁盘列表，并自动切换、检测新插入的磁盘，无需手动刷新。</div>
       </div>
 
       <div class="panel card">
@@ -1954,7 +1954,7 @@ const dscanState={
   junk:null,junkLoading:false,junkError:'',
   sel:new Set(),collapsed:new Set(),leftovers:[],
   uninstalling:null,pollTimer:null,pendingUn:null,pendingLeft:null,
-  pendingLetter:'',cleaning:false
+  pendingLetter:'',cleaning:false,watchBusy:false
 };
 const DSCAN_GROUPS=[['apps','i-server'],['junk','i-trash'],['oldfiles','i-download'],['folders','i-server'],['files','i-database']];
 function dsLetter(){return String(dscanState.letter||'D').toUpperCase().replace(/[^A-Z]/g,'')||'D';}
@@ -2018,52 +2018,110 @@ function renderDscanDrives(){
     return btn;
   }));
 }
-async function loadDscanDrives(manual){
-  if(dscanState.drivesLoading)return;
+function dscanDriveSig(list){
+  return (list||[]).map(d=>d.letter+'|'+d.kind+'|'+d.total).sort().join(',');
+}
+function dscanMapDrives(raw){
+  return raw.map(d=>({
+    letter:String(d.letter||'').toUpperCase(),
+    kind:d.kind==='usb'?'usb':(d.kind==='removable'?'removable':'fixed'),
+    label:d.label||'',fs:d.fs||'',
+    total:Number(d.total)||0,free:Number(d.free)||0,used:Number(d.used)||Math.max(0,(Number(d.total)||0)-(Number(d.free)||0))
+  })).filter(d=>/^[A-Z]:$/.test(d.letter));
+}
+/* quiet=true：后台自动检测磁盘变化，不显示“识别中”，列表无变化时不重绘；
+   检测到插入新磁盘（U 盘）或当前磁盘被拔出时自动切换并开始扫描。 */
+async function loadDscanDrives(manual,opts){
+  const quiet=!!(opts&&opts.quiet);
+  if(quiet){
+    if(dscanState.watchBusy||dscanState.drivesLoading||dscanState.loading||dscanState.cleaning||dscanState.uninstalling)return;
+  }else if(dscanState.drivesLoading)return;
   if(!desktopApi||typeof desktopApi.driveList!=='function'){
+    if(quiet)return;
     dscanState.drivesError='当前环境不支持多磁盘检测（请在桌面程序中使用）';
     renderDscanDrives();renderDscan();return;
   }
-  dscanState.drivesLoading=true;dscanState.drivesError='';
-  renderDscanDrives();
-  if(manual)toast('正在识别本机磁盘…','info');
+  if(quiet)dscanState.watchBusy=true;
+  else{
+    dscanState.drivesLoading=true;dscanState.drivesError='';
+    renderDscanDrives();
+    if(manual)toast('正在识别本机磁盘…','info');
+  }
   try{
-    const r=await desktopApi.driveList();
+    const r=await Promise.race([
+      desktopApi.driveList(),
+      new Promise(res=>setTimeout(()=>res({ok:false,error:'识别磁盘超时'}),12000))
+    ]);
     if(r&&r.ok&&r.data&&Array.isArray(r.data.drives)){
-      dscanState.drives=r.data.drives.map(d=>({
-        letter:String(d.letter||'').toUpperCase(),
-        kind:d.kind==='usb'?'usb':(d.kind==='removable'?'removable':'fixed'),
-        label:d.label||'',fs:d.fs||'',
-        total:Number(d.total)||0,free:Number(d.free)||0,used:Number(d.used)||Math.max(0,(Number(d.total)||0)-(Number(d.free)||0))
-      })).filter(d=>/^[A-Z]:$/.test(d.letter));
-      const cur=dsLetter()+':';
+      const prev=dscanState.drives||[];
+      const next=dscanMapDrives(r.data.drives);
+      if(quiet){
+        const changed=JSON.stringify(prev)!==JSON.stringify(next);
+        if(!changed){dscanState.watchBusy=false;return;}
+        if(dscanState.drivesLoading||dscanState.loading||dscanState.cleaning||dscanState.uninstalling){
+          /* 请求期间用户已开始扫描或清理：只静默保留新列表，不打断当前任务 */
+          dscanState.watchBusy=false;return;
+        }
+      }
+      const prevSet=new Set(prev.map(d=>d.letter));
+      const nextSet=new Set(next.map(d=>d.letter));
+      const added=next.filter(d=>!prevSet.has(d.letter));
+      const removed=prev.filter(d=>!nextSet.has(d.letter));
+      dscanState.drives=next;
       let pick=null;
-      const want=String(dscanState.pendingLetter||'').toUpperCase().replace(/[^A-Z]/g,'');
+      const cur=dsLetter()+':';
+      const want=quiet?'':String(dscanState.pendingLetter||'').toUpperCase().replace(/[^A-Z]/g,'');
       dscanState.pendingLetter='';
-      if(want)pick=dscanState.drives.find(d=>d.letter===want+':')||null;
-      if(!pick)pick=dscanState.drives.find(d=>d.letter===cur);
+      if(want)pick=next.find(d=>d.letter===want+':')||null;
+      if(!pick)pick=next.find(d=>d.letter===cur)||null;
+      let autoNew=null;
+      if(quiet&&added.length){
+        autoNew=added.find(d=>d.kind==='usb'||d.kind==='removable')||added[0];
+        pick=autoNew;
+      }
       const changed=!pick||!dscanState.data;
       if(!pick){
-        pick=dscanState.drives.find(d=>d.letter==='D:')||dscanState.drives.find(d=>d.kind==='fixed'&&d.letter!=='C:')||dscanState.drives.find(d=>d.kind==='fixed')||dscanState.drives[0];
+        pick=next.find(d=>d.letter==='D:')||next.find(d=>d.kind==='fixed'&&d.letter!=='C:')||next.find(d=>d.kind==='fixed')||next[0]||null;
       }
       dscanState.drivesLoading=false;
+      dscanState.watchBusy=false;
       renderDscanDrives();
       if(pick){
         const nextL=pick.letter.replace(':','');
-        if(nextL!==dsLetter()||changed){selectDscanDrive(pick.letter,true);}
-        else renderDscan();
-      }      else{
+        if(nextL!==dsLetter()||changed){
+          selectDscanDrive(pick.letter,true);
+          if(quiet){
+            if(autoNew)toast('检测到新磁盘 '+autoNew.letter+(autoNew.kind==='usb'?'（U 盘）':'')+'，已自动切换并开始检测','info');
+            else if(removed.length)toast('磁盘 '+removed.map(d=>d.letter).join('、')+' 已移除，已自动切换到 '+pick.letter+' 并开始检测','info');
+          }
+        }else{
+          renderDscan();
+          if(quiet&&removed.length)toast('磁盘 '+removed.map(d=>d.letter).join('、')+' 已拔出，列表已自动更新','info');
+        }
+      }else{
         dscanState.data=null;dscanState.error='';dscanState.pendingLetter='';renderDscan();
+        if(quiet&&removed.length)toast('磁盘 '+removed.map(d=>d.letter).join('、')+' 已移除，未检测到可用磁盘','warn');
       }
-      if(manual)toast(dscanState.drives.length?('已识别到 '+dscanState.drives.length+' 个磁盘'):'未识别到可用磁盘','success');
+      if(!quiet&&manual)toast(next.length?('已识别到 '+next.length+' 个磁盘'):'未识别到可用磁盘','success');
     }else{
+      if(quiet){dscanState.watchBusy=false;return;}
       dscanState.drivesError=(r&&r.error)||'读取磁盘列表失败';
       dscanState.drivesLoading=false;dscanState.pendingLetter='';renderDscanDrives();renderDscan();
     }
   }catch(e){
+    if(quiet){dscanState.watchBusy=false;return;}
     dscanState.drivesError=String((e&&e.message)||e);
     dscanState.drivesLoading=false;dscanState.pendingLetter='';renderDscanDrives();renderDscan();
   }
+}
+let driveWatchTimer=null;
+function startDriveWatch(){
+  if(driveWatchTimer)return;
+  driveWatchTimer=setInterval(()=>{
+    if(document.hidden||state.view!=='dscan')return;
+    if(dscanState.pollTimer||dscanState.watchBusy)return;
+    loadDscanDrives(false,{quiet:true});
+  },3000);
 }
 function resetDscanDriveState(){
   stopUninstallPoll();
@@ -2397,7 +2455,7 @@ function renderDscan(){
     if(!dscanState.drivesLoading){
       const c=document.createElement('div');c.className='panel card';
       const e=document.createElement('div');e.className='empty';
-      e.textContent=dscanState.drivesError?('无法读取磁盘列表：'+dscanState.drivesError):'未识别到本地固定磁盘或可移动磁盘（U 盘）。插入 U 盘后点击「刷新磁盘列表」重试。';
+      e.textContent=dscanState.drivesError?('无法读取磁盘列表：'+dscanState.drivesError):'未识别到本地固定磁盘或可移动磁盘（U 盘）。插入 U 盘后会自动识别并检测。';
       c.appendChild(e);box.appendChild(c);
       setText('dsHint',dscanState.drivesError?('磁盘列表读取失败：'+dscanState.drivesError):'未识别到可检测的磁盘。');
     }else setText('dsHint','正在识别本机磁盘与 U 盘…');
@@ -3293,6 +3351,7 @@ function switchView(view){
       else {renderDscanDrives();renderDscan();}
     }
     else renderDscanDrives();
+    if(dscanState.drives&&!dscanState.loading&&!dscanState.cleaning&&!dscanState.uninstalling)loadDscanDrives(false,{quiet:true});
   }
   else if(view==='monitor'){requestAnimationFrame(resizeChart);}
 }
@@ -3564,10 +3623,15 @@ function boot(){
   collectStatic();collectNavigation();initChart();initBattery();initConnection();
   updateClock();sampleMemory();updateStats();moveIndicator();
   switchView(state.view);
+  startDriveWatch();
   document.body.classList.toggle('eco',state.eco);updateEcoUI();startTicker();updateUninstallInfo();
   scanStartup();
   window.addEventListener('resize',()=>{moveIndicator();moveTabIndicator();});
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden){sampleMemory();updateClock();}});
+  document.addEventListener('visibilitychange',()=>{
+    if(document.hidden)return;
+    sampleMemory();updateClock();
+    if(state.view==='dscan'&&dscanState.drives&&!dscanState.loading&&!dscanState.cleaning&&!dscanState.uninstalling)loadDscanDrives(false,{quiet:true});
+  });
   document.addEventListener('keydown',onKey);
   document.querySelectorAll('.font-range').forEach(function(n){
     n.addEventListener('input',function(){window.setPref('font',FONT_LEVELS[Number(this.value)||0],true);});
