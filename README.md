@@ -11,9 +11,10 @@ Windows 桌面系统管理与优化工具，基于 Electron 32 构建，支持�
 | 模块 | 代码位置 | 说明 |
 | --- | --- | --- |
 | 电脑概览 / 系统信息 / 监控中心 | `sysinfo.js`、`main.js` | 展示硬件与系统状态，并可一键回收内存 |
-| 一键优化 / 优化方案 | `tuneup.js`、`main.js` | 扫描并应用系统优化项，支持恢复默认 |
+| 一键优化 / 优化方案 | `tuneup.js`、`main.js` | 扫描并应用系统优化项，支持恢复默认；分类可折叠 |
 | 启动项管理 | `startup.js`、`main.js` | 查看与启停开机启动项，打开启动文件夹 |
 | C 盘清理 | `diskclean.js`、`main.js` | 扫描可清理项并按需清理 |
+| D 盘检测 | `diskclean.js`、`main.js` | 只读检测 D 盘容量与根目录文件夹 / 大文件占用排名 |
 | 游戏中心 / 显卡加速 | `gameboost.js`、`main.js` | 游戏配置、存档清理与性能方案导出 |
 | 在线更新 | `updater.js`、`preload.js` | 自动检查新版本，用户确认后下载、校验并静默安装 |
 | 卸载与清除数据 | `main.js`、`build/installer.nsh` | 支持保留或清除用户数据后卸载 |

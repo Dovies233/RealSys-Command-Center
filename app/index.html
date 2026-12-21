@@ -209,6 +209,18 @@ body.eco .bar>i,body.eco .bench-bar>i{transition:none!important}
 
 /* ========== C 盘清理 ========== */
 #viewClean .kpi .bar{margin:12px 0 9px}
+/* ========== D 盘检测（只读） ========== */
+#viewDscan .kpi .bar{margin:12px 0 9px}
+.drow{display:flex;align-items:center;gap:12px;padding:10px 2px;border-bottom:1px solid var(--line)}
+.drow:last-child{border-bottom:0}
+.drow-rank{width:24px;flex:none;font-family:var(--mono);font-size:calc(11px * var(--fs,1));color:var(--faint);text-align:right}
+.drow-main{min-width:0;flex:1}
+.drow-main b{display:block;font-size:calc(12px * var(--fs,1));font-weight:600;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.drow-main small{display:block;font-family:var(--mono);font-size:calc(10px * var(--fs,1));color:var(--faint);margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dbar{height:5px;border-radius:99px;background:var(--soft-2);overflow:hidden;margin-top:6px;max-width:520px}
+.dbar>i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--brand),var(--cyan))}
+.drow-size{flex:none;text-align:right;font-family:var(--mono);font-size:calc(12px * var(--fs,1));color:var(--text);white-space:nowrap;min-width:86px}
+.drow-size em{display:block;font-style:normal;font-size:calc(9px * var(--fs,1));color:var(--faint);margin-top:2px}
 .cgroup{display:grid;gap:0}
 .cgroup-head{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-bottom:6px;cursor:pointer;user-select:none}
 .cgroup-head .panel-title{margin:0}
@@ -451,7 +463,16 @@ body.eco .bar>i,body.eco .bench-bar>i{transition:none!important}
 /* 优化方案：每个分类横向占满一行，卡片在该行内横向铺开 */
 #tuneList.tune-panel{display:block}
 .tune-group{margin-bottom:4px}
-.tune-group>.opt-section{margin:6px 0 10px;padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:var(--soft)}
+.tune-group>.opt-section{margin:6px 0 10px;padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:var(--soft);cursor:pointer;user-select:none;align-items:center;transition:border-color .15s}
+.tune-group>.opt-section:hover{border-color:var(--line-2)}
+.tune-group>.opt-section:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.tune-group>.opt-section b{display:inline-flex;align-items:center;gap:7px}
+.tune-group>.opt-section .cgroup-fold{width:22px;height:22px}
+.tune-group>.opt-section .tune-fold-hint{margin-left:auto;font-family:var(--mono);font-size:calc(10px * var(--fs,1));color:var(--faint)}
+.tune-group>.opt-section .cgroup-fold{transition:transform .18s ease}
+.tune-group.collapsed>.opt-section{margin-bottom:0}
+.tune-group.collapsed>.opt-section .cgroup-fold{transform:rotate(-90deg)}
+.tune-group.collapsed>.tune-panel{display:none}
 .tune-panel{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}
 .tune-item{padding:13px 14px;border:1px solid var(--line);border-radius:8px;background:var(--soft);display:flex;flex-direction:column;gap:9px;transition:border-color .15s;min-width:0}
 .tune-item.is-good{border-color:color-mix(in srgb,var(--green) 34%,var(--line))}
@@ -817,6 +838,7 @@ html[data-motion="off"] .nav-btn,html[data-motion="off"] .quick-card,html[data-m
       <button class="nav-btn" data-view="tuneup"><svg class="icon"><use href="#i-gauge"/></svg><span>优化方案</span></button>
       <button class="nav-btn" data-view="services"><svg class="icon"><use href="#i-power"/></svg><span>启动项</span></button>
       <button class="nav-btn" data-view="clean"><svg class="icon"><use href="#i-trash"/></svg><span>C 盘清理</span></button>
+      <button class="nav-btn" data-view="dscan"><svg class="icon"><use href="#i-database"/></svg><span>D 盘检测</span></button>
       <div class="nav-group">进阶</div>
       <button class="nav-btn" data-view="games"><svg class="icon"><use href="#i-gamepad"/></svg><span>游戏中心</span></button>
       <button class="nav-btn" data-view="gpu"><svg class="icon"><use href="#i-chip"/></svg><span>显卡加速</span></button>
@@ -1277,6 +1299,7 @@ html[data-motion="off"] .nav-btn,html[data-motion="off"] .quick-card,html[data-m
             <button class="tune-tab" data-cat="sys"><svg class="icon"><use href="#i-server"/></svg>系统优化<span class="cnt" id="cntSys">0</span></button>
           </div>
           <div class="tune-actionbar" style="margin-left:auto">
+            <button class="mini" id="tuFoldBtn" onclick="toggleAllTuneGroups()"><svg class="icon"><use href="#i-chev"/></svg>全部收起</button>
             <button class="mini" onclick="loadTuneInfo(true)"><svg class="icon"><use href="#i-refresh"/></svg>重新扫描</button>
             <button class="btn primary" id="tuApplyCat" onclick="tuneApplyCategory()"><svg class="icon"><use href="#i-bolt"/></svg>一键优化本类</button>
             <button class="btn" id="tuRestoreCat" onclick="tuneRestoreCategory()"><svg class="icon"><use href="#i-refresh"/></svg>恢复本类原状</button>
@@ -1483,6 +1506,59 @@ html[data-motion="off"] .nav-btn,html[data-motion="off"] .quick-card,html[data-m
         「Windows.old」保留旧系统用于 10 天内回退，本页只统计不删除，建议在「设置 → 系统 → 存储 → 临时文件」里由系统处理；内核转储只在确认不需要分析蓝屏时清理；标注<b>需管理员</b>的项目在普通权限下不参与清理，可用右上角「以管理员身份重启」后再清。
       </div>
     </section>
+
+    <!-- D 盘检测（只读） -->
+    <section id="viewDscan" class="view hidden">
+      <div class="panel card banner" style="margin:0"><svg class="icon"><use href="#i-info"/></svg><span>本页只读检测 <strong>D 盘</strong>：显示 D 盘总量、已用与可用空间，并扫描 D 盘根目录下各文件夹与文件的大小排名，帮你找出占空间的位置。检测过程<strong>不会删除、移动或修改</strong> D 盘上的任何文件；如需清理请自行确认后再处理。</span></div>
+
+      <div class="grid-4">
+        <div class="panel card kpi" style="--accent:var(--indigo)">
+          <div class="kpi-head"><span>D 盘总量</span><svg class="icon"><use href="#i-server"/></svg></div>
+          <div class="kpi-value" id="dsTotal">--</div>
+          <div class="kpi-sub mono" id="dsTotalSub">尚未检测</div>
+          <div class="src">Win32_LogicalDisk D:</div>
+        </div>
+        <div class="panel card kpi" style="--accent:var(--cyan)">
+          <div class="kpi-head"><span>已用空间</span><svg class="icon"><use href="#i-chart"/></svg></div>
+          <div class="kpi-value" id="dsUsed">--</div>
+          <div class="bar"><i id="dsUsedBar" style="width:0"></i></div>
+          <div class="kpi-sub mono" id="dsUsedSub">占用比例</div>
+          <div class="src">used / total</div>
+        </div>
+        <div class="panel card kpi" style="--accent:var(--green)">
+          <div class="kpi-head"><span>可用空间</span><svg class="icon"><use href="#i-download"/></svg></div>
+          <div class="kpi-value" id="dsFree">--</div>
+          <div class="kpi-sub mono" id="dsFreeSub">检测时剩余</div>
+          <div class="src">free</div>
+        </div>
+        <div class="panel card kpi" style="--accent:var(--amber)">
+          <div class="kpi-head"><span>文件系统</span><svg class="icon"><use href="#i-database"/></svg></div>
+          <div class="kpi-value" id="dsFs">--</div>
+          <div class="kpi-sub mono" id="dsFsSub">卷标</div>
+          <div class="src">VolumeName / FileSystem</div>
+        </div>
+      </div>
+
+      <div class="panel card">
+        <div class="toolbar">
+          <div class="cgroup-head" style="margin:0;cursor:default">
+            <h3 class="panel-title" style="margin:0"><svg class="icon"><use href="#i-database"/></svg>D 盘占用检测</h3>
+            <span class="pill" id="dsBadge">未检测</span>
+          </div>
+          <div class="opt-actions" style="margin:0">
+            <button class="mini" id="dsFoldBtn" onclick="toggleAllDscanGroups()"><svg class="icon"><use href="#i-chev"/></svg>全部收起</button>
+            <button class="mini" id="dsRescanBtn" onclick="loadDscanInfo(true)"><svg class="icon"><use href="#i-refresh"/></svg>重新检测</button>
+          </div>
+        </div>
+        <div class="hint" id="dsHint">切换到本页时自动检测一次；D 盘文件较多时首次扫描可能需要几十秒。</div>
+      </div>
+
+      <div id="dscanGroups" style="display:grid;gap:12px"></div>
+
+      <div class="panel card notice">
+        <b>检测口径：</b>容量来自 Win32_LogicalDisk；文件夹大小按 D 盘根目录下每个一级文件夹递归统计（跳过符号链接与重解析点，无权限读取的目录按已读取部分累计）。本页只读，不写入、不删除 D 盘文件；扫描期间电脑可正常使用，大容量机械硬盘的耗时会更长。
+      </div>
+    </section>
   </main>
 
   <div class="actionbar hidden" id="monitorBar"><div class="action-inner center">
@@ -1600,6 +1676,7 @@ html[data-motion="off"] .nav-btn,html[data-motion="off"] .quick-card,html[data-m
           <button data-val="games">游戏中心</button>
           <button data-val="gpu">显卡加速</button>
           <button data-val="clean">C 盘清理</button>
+          <button data-val="dscan">D 盘检测</button>
         </div>
       </section>
       <section class="set-sec" id="setUpdateSec">
@@ -1955,6 +2032,166 @@ async function confirmClean(){
   updateCleanButton();
 }
 
+/* ---------- D 盘检测（只读） ---------- */
+const dscanState={data:null,loading:false,error:'',collapsed:new Set()};
+const DSCAN_GROUPS=[['folders','文件夹','i-server'],['files','大文件','i-database']];
+function dscanCard(key,title,icon,rows,kind){
+  const collapsed=dscanState.collapsed.has(key);
+  const d=dscanState.data;
+  const base=(d&&d.drive&&d.drive.total)||0;
+  const card=document.createElement('div');
+  card.className='panel card cgroup'+(collapsed?' collapsed':'');
+  card.dataset.g=key;
+
+  const head=document.createElement('div');
+  head.className='cgroup-head';
+  head.setAttribute('role','button');
+  head.setAttribute('tabindex','0');
+  head.setAttribute('aria-expanded',String(!collapsed));
+  head.title='点击展开 / 收起该组结果';
+  head.onclick=()=>toggleDscanCollapse(key);
+  head.onkeydown=(e)=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();toggleDscanCollapse(key);}};
+
+  const t=document.createElement('h3');t.className='panel-title';t.style.margin='0';
+  t.innerHTML='<svg class="icon"><use href="#'+icon+'"/></svg>';
+  t.appendChild(document.createTextNode(title));
+  const total=rows.reduce((s,r)=>s+(r.bytes>0?r.bytes:0),0);
+  const pill=document.createElement('span');pill.className='pill';pill.textContent='前 '+rows.length+' 项 · '+fmtB(total);
+  const fold=document.createElement('span');fold.className='cgroup-fold';fold.setAttribute('aria-hidden','true');
+  fold.innerHTML='<svg class="icon"><use href="#i-chev"/></svg>';
+  head.append(t,pill,fold);
+  card.appendChild(head);
+
+  const body=document.createElement('div');body.className='cgroup-body';
+  if(!rows.length){
+    const h=document.createElement('div');h.className='hint';
+    h.textContent=kind==='folders'?'D 盘根目录下没有检测到文件夹。':'D 盘根目录下没有检测到文件。';
+    body.appendChild(h);
+  }else{
+    const list=document.createElement('div');list.className='citems';
+    rows.forEach((r,idx)=>{
+      const row=document.createElement('div');row.className='drow';
+      const rank=document.createElement('span');rank.className='drow-rank';rank.textContent=String(idx+1);
+      const main=document.createElement('div');main.className='drow-main';
+      const b=document.createElement('b');b.textContent=r.name;b.title=r.name;
+      const p=document.createElement('small');p.textContent=r.path;p.title=r.path;
+      main.append(b,p);
+      if(base>0){
+        const bar=document.createElement('div');bar.className='dbar';
+        const fill=document.createElement('i');fill.style.width=Math.max(0,Math.min(100,r.bytes/base*100)).toFixed(2)+'%';
+        bar.appendChild(fill);main.appendChild(bar);
+      }
+      const size=document.createElement('span');size.className='drow-size';
+      size.textContent=fmtB(r.bytes);
+      if(base>0){const em=document.createElement('em');em.textContent=(r.bytes/base*100).toFixed(1)+'% 占 D 盘';size.appendChild(em);}
+      row.append(rank,main,size);
+      list.appendChild(row);
+    });
+    body.appendChild(list);
+  }
+  card.appendChild(body);
+  return card;
+}
+function toggleDscanCollapse(key){
+  if(dscanState.collapsed.has(key))dscanState.collapsed.delete(key);else dscanState.collapsed.add(key);
+  const card=document.querySelector('#dscanGroups .cgroup[data-g="'+key+'"]');
+  if(card){
+    const collapsed=dscanState.collapsed.has(key);
+    card.classList.toggle('collapsed',collapsed);
+    const head=card.querySelector('.cgroup-head');
+    if(head)head.setAttribute('aria-expanded',String(!collapsed));
+  }
+  syncDscanFoldBtn();
+}
+function syncDscanFoldBtn(){
+  const btn=$('dsFoldBtn');if(!btn)return;
+  const ready=!!(dscanState.data&&dscanState.data.drive&&dscanState.data.drive.exists);
+  const allCollapsed=DSCAN_GROUPS.every(g=>dscanState.collapsed.has(g[0]));
+  btn.innerHTML='<svg class="icon"><use href="#i-chev"/></svg>'+(allCollapsed?'全部展开':'全部收起');
+  btn.disabled=!ready;
+}
+function toggleAllDscanGroups(){
+  const ready=!!(dscanState.data&&dscanState.data.drive&&dscanState.data.drive.exists);
+  if(!ready)return;
+  const allCollapsed=DSCAN_GROUPS.every(g=>dscanState.collapsed.has(g[0]));
+  if(allCollapsed)dscanState.collapsed.clear();else DSCAN_GROUPS.forEach(g=>dscanState.collapsed.add(g[0]));
+  renderDscan();
+}
+function renderDscan(){
+  const d=dscanState.data;
+  const badge=$('dsBadge');
+  const drv=d&&d.drive;
+  if(drv&&drv.exists){
+    const pct=drv.total?Math.min(100,drv.used/drv.total*100):0;
+    setText('dsTotal',fmtSize(drv.total));
+    setText('dsTotalSub',(drv.letter||'D:')+' 本地固定磁盘');
+    setText('dsUsed',fmtSize(drv.used));
+    setText('dsUsedSub',pct.toFixed(1)+'% 已用');
+    setWidth('dsUsedBar',pct);
+    setText('dsFree',fmtSize(drv.free));
+    setText('dsFreeSub','检测时剩余');
+    setText('dsFs',drv.fs||'--');
+    setText('dsFsSub',drv.label?('卷标：'+drv.label):'无卷标');
+    if(badge)badge.textContent=d.scannedAt?('检测于 '+new Date(d.scannedAt).toLocaleTimeString('zh-CN',{hour12:false})):'已检测';
+  }else{
+    ['dsTotal','dsUsed','dsFree','dsFs'].forEach(id=>setText(id,'--'));
+    setText('dsTotalSub',dscanState.loading?'检测中…':'未检测到 D 盘');
+    setText('dsUsedSub','--');setText('dsFreeSub','--');setText('dsFsSub','--');
+    setWidth('dsUsedBar',0);
+    if(badge)badge.textContent=dscanState.loading?'检测中…':'未检测';
+  }
+  const box=$('dscanGroups');if(!box)return;
+  if(dscanState.error){
+    box.replaceChildren();
+    setText('dsHint','检测失败：'+dscanState.error);
+    syncDscanFoldBtn();
+    return;
+  }
+  if(!d){
+    box.replaceChildren();
+    setText('dsHint',dscanState.loading?'正在检测 D 盘…首次扫描需要遍历 D 盘文件，请稍候。':'尚未检测 D 盘，点击「重新检测」开始。');
+    syncDscanFoldBtn();
+    return;
+  }
+  if(!drv||!drv.exists){
+    box.replaceChildren();
+    const c=document.createElement('div');c.className='panel card';
+    const e=document.createElement('div');e.className='empty';
+    e.textContent=(drv&&drv.reason)||'未检测到 D 盘：本机没有 D: 本地固定磁盘。';
+    c.appendChild(e);box.appendChild(c);
+    setText('dsHint','本机没有可检测的 D 盘本地固定磁盘；如需查看其他磁盘，可在「系统信息」页查看全部卷。');
+    syncDscanFoldBtn();
+    return;
+  }
+  const folders=d.folders||[],files=d.files||[];
+  box.replaceChildren(
+    dscanCard('folders','D 盘文件夹占用（按大小排序，前 '+folders.length+' 个）','i-server',folders,'folders'),
+    dscanCard('files','D 盘大文件（按大小排序，前 '+files.length+' 个）','i-database',files,'files')
+  );
+  setText('dsHint','检测完成：D 盘共 '+fmtSize(drv.total)+'，已用 '+fmtSize(drv.used)+'，可用 '+fmtSize(drv.free)+'；根目录下有 '+(d.folderCount||0)+' 个文件夹、'+(d.fileCount||0)+' 个文件。点击分组标题可收起 / 展开。');
+  syncDscanFoldBtn();
+}
+async function loadDscanInfo(manual){
+  if(dscanState.loading)return;
+  if(!desktopApi||typeof desktopApi.driveScan!=='function'){
+    dscanState.error='当前环境不支持 D 盘检测（请在桌面程序中使用）';renderDscan();return;
+  }
+  dscanState.loading=true;dscanState.error='';
+  renderDscan();
+  if(manual)toast('正在检测 D 盘…','info');
+  try{
+    const r=await desktopApi.driveScan('D');
+    if(r&&r.ok){
+      dscanState.data=r.data;
+      const gb=r.data&&r.data.drive&&r.data.drive.exists?((r.data.drive.used||0)/1073741824).toFixed(1):'0';
+      addLog('[DSCAN] D: '+gb+' GB used','info');
+    }else dscanState.error=(r&&r.error)||'检测失败';
+  }catch(e){dscanState.error=String((e&&e.message)||e);}
+  dscanState.loading=false;
+  renderDscan();
+  if(manual&&!dscanState.error)toast(dscanState.data&&dscanState.data.drive&&dscanState.data.drive.exists?'D 盘检测完成':'本机未检测到 D 盘','success');
+}
+
 function fmtSize(bytes){
   const n=Number(bytes)||0;
   if(n<=0)return '--';
@@ -2124,7 +2361,8 @@ window.copySysInfo=async function(){
 };
 
 /* ---------- 优化方案 ---------- */
-const tuneState={items:[],cat:'game',loading:false,planName:'',backup:0};
+const tuneState={items:[],cat:'game',loading:false,planName:'',backup:0,collapsed:new Set()};
+const TUNE_CATS=['game','app','sys'];
 function tuneIcon(cat){return cat==='game'?'i-play':(cat==='app'?'i-plug':'i-server');}
 function tuneStatus(it){
   if(it.status==='good')return{good:true,label:'已是最佳',cls:'good'};
@@ -2156,8 +2394,12 @@ function renderTune(){
   list.innerHTML=groups.map(function(g){
     const arr=all.filter(function(x){return x.cat===g[0];});
     const done=arr.filter(function(x){return x.status==='good';}).length;
-    return '<div class="tune-group" data-group="'+g[0]+'">'
-      +'<div class="opt-section"><b><svg class="icon"><use href="#'+g[2]+'"/></svg>'+g[1]+'</b><span>'+done+' / '+arr.length+' 已最佳</span></div>'
+    const collapsed=tuneState.collapsed.has(g[0]);
+    return '<div class="tune-group'+(collapsed?' collapsed':'')+'" data-group="'+g[0]+'">'
+      +'<div class="opt-section" role="button" tabindex="0" aria-expanded="'+(!collapsed)+'" title="点击展开 / 收起该分类" onclick="toggleTuneCollapse(\''+g[0]+'\')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();toggleTuneCollapse(\''+g[0]+'\');}">'
+      +'<span class="cgroup-fold" aria-hidden="true"><svg class="icon"><use href="#i-chev"/></svg></span>'
+      +'<b><svg class="icon"><use href="#'+g[2]+'"/></svg>'+g[1]+'</b><span>'+done+' / '+arr.length+' 已最佳</span>'
+      +'<span class="tune-fold-hint">'+(collapsed?'已收起 · 点击展开':'点击收起')+'</span></div>'
       +'<div class="tune-panel">'+arr.map(tuneCard).join('')+'</div></div>';
   }).join('');
 
@@ -2178,6 +2420,34 @@ function renderTune(){
   const applyBtn=$('tuApplyCat'),restoreBtn=$('tuRestoreCat');
   if(applyBtn)applyBtn.disabled=!catItems.some(x=>x.status==='bad'||x.status==='missing');
   if(restoreBtn)restoreBtn.disabled=!catItems.some(x=>x.backedUp);
+  syncTuneFoldBtn();
+}
+function syncTuneFoldBtn(){
+  const btn=$('tuFoldBtn');if(!btn)return;
+  const allCollapsed=TUNE_CATS.every(c=>tuneState.collapsed.has(c));
+  btn.innerHTML='<svg class="icon"><use href="#i-chev"/></svg>'+(allCollapsed?'全部展开':'全部收起');
+}
+function applyTuneCollapseDom(cat){
+  const collapsed=tuneState.collapsed.has(cat);
+  const group=document.querySelector('#tuneList .tune-group[data-group="'+cat+'"]');
+  if(!group)return;
+  group.classList.toggle('collapsed',collapsed);
+  const head=group.querySelector('.opt-section');
+  if(head)head.setAttribute('aria-expanded',String(!collapsed));
+  const hint=head&&head.querySelector('.tune-fold-hint');
+  if(hint)hint.textContent=collapsed?'已收起 · 点击展开':'点击收起';
+}
+function toggleTuneCollapse(cat){
+  if(TUNE_CATS.indexOf(cat)<0)return;
+  if(tuneState.collapsed.has(cat))tuneState.collapsed.delete(cat);else tuneState.collapsed.add(cat);
+  applyTuneCollapseDom(cat);
+  syncTuneFoldBtn();
+}
+function toggleAllTuneGroups(){
+  if(!tuneState.items.length)return;
+  const allCollapsed=TUNE_CATS.every(c=>tuneState.collapsed.has(c));
+  if(allCollapsed)tuneState.collapsed.clear();else TUNE_CATS.forEach(c=>tuneState.collapsed.add(c));
+  renderTune();
 }
 
 async function loadTuneInfo(manual){
@@ -2447,6 +2717,7 @@ function switchView(view){
   $('viewGames').classList.toggle('hidden',view!=='games');
   $('viewGpu').classList.toggle('hidden',view!=='gpu');
   $('viewClean').classList.toggle('hidden',view!=='clean');
+  $('viewDscan').classList.toggle('hidden',view!=='dscan');
   $('monitorBar').classList.toggle('hidden',view!=='monitor');
   $('serviceBar').classList.toggle('hidden',view!=='services');
   $('optimizeBar').classList.toggle('hidden',view!=='optimize');
@@ -2467,6 +2738,7 @@ function switchView(view){
   else if(view==='games'){if(!gmState.games.length&&!gmState.loading)loadGames();}
   else if(view==='gpu'){setTimeout(ensureGpuContext,0);}
   else if(view==='clean'){if(!cleanState.data&&!cleanState.loading)loadCleanInfo();else updateCleanButton();}
+  else if(view==='dscan'){if(!dscanState.data&&!dscanState.loading&&!dscanState.error)loadDscanInfo(false);}
   else if(view==='monitor'){requestAnimationFrame(resizeChart);}
 }
 function updateHome(){
@@ -2764,7 +3036,7 @@ window.toggleTheme=function(){
 const PREF_DEF={width:'normal',density:'cozy',motion:'on',font:'normal',theme:'dark',start:'home'};
 const FONT_LEVELS=['small','normal','large','xlarge'];
 const FONT_LABELS={small:'小',normal:'标准',large:'大',xlarge:'特大'};
-const PREF_VIEW={home:'电脑概览',sys:'系统信息',monitor:'监控中心',services:'启动项管理',optimize:'一键优化',tuneup:'优化方案',games:'游戏中心',gpu:'显卡加速',clean:'C 盘清理'};
+const PREF_VIEW={home:'电脑概览',sys:'系统信息',monitor:'监控中心',services:'启动项管理',optimize:'一键优化',tuneup:'优化方案',games:'游戏中心',gpu:'显卡加速',clean:'C 盘清理',dscan:'D 盘检测'};
 const prefs=(function(){
   let raw={};
   try{raw=JSON.parse(localStorage.getItem(LS_PREF)||'{}')||{};}catch(e){raw={};}
@@ -3680,6 +3952,11 @@ window.loadCleanInfo=loadCleanInfo;
 window.selectClean=selectClean;
 window.toggleCleanCollapse=toggleCleanCollapse;
 window.toggleAllCleanGroups=toggleAllCleanGroups;
+window.loadDscanInfo=loadDscanInfo;
+window.toggleDscanCollapse=toggleDscanCollapse;
+window.toggleAllDscanGroups=toggleAllDscanGroups;
+window.toggleTuneCollapse=toggleTuneCollapse;
+window.toggleAllTuneGroups=toggleAllTuneGroups;
 window.requestClean=requestClean;
 window.cancelClean=cancelClean;
 window.confirmClean=confirmClean;
@@ -3702,6 +3979,7 @@ $('tuneTabs').addEventListener('click',e=>{
   const b=e.target.closest('.tune-tab');if(!b)return;
   tuneState.cat=b.dataset.cat;
   document.querySelectorAll('.tune-tab').forEach(t=>t.classList.toggle('active',t===b));
+  if(tuneState.collapsed.has(b.dataset.cat)){tuneState.collapsed.delete(b.dataset.cat);applyTuneCollapseDom(b.dataset.cat);syncTuneFoldBtn();}
   const g=document.querySelector('.tune-group[data-group="'+b.dataset.cat+'"]');
   if(g)g.scrollIntoView({behavior:'smooth',block:'start'});
 });

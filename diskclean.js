@@ -13,6 +13,7 @@
      · 更新残留：SoftwareDistribution\Download、传递优化缓存、$WinREAgent、Windows.old
    只删除白名单内的缓存内容并保留目录本身；事件日志只清 Application / System / Setup，
    不碰 Security 安全审计日志；Windows.old 仅统计不删除。
+   另提供只读的 scanDrive(letter)：统计指定盘（默认 D 盘）容量与根目录一级文件夹 / 大文件占用。
    ============================================================ */
 const { execFile } = require('child_process');
 const fs = require('fs');
@@ -327,6 +328,53 @@ async function scan() {
   };
 }
 
+/* ---------- 单盘检测（只读）：容量 + 根目录一级文件夹 / 大文件 ---------- */
+const asArr = (v) => (Array.isArray(v) ? v : (v ? [v] : []));
+async function scanDrive(letter) {
+  const L = (String(letter || 'D').toUpperCase().match(/[A-Z]/) || ['D'])[0];
+  const ps = [
+    PS_FUNCS,
+    "$letter='" + L + "'",
+    "$dr=Get-CimInstance Win32_LogicalDisk -Filter \"DeviceID='" + L + ":'\"",
+    "if(-not $dr){ [pscustomobject]@{exists=$false;letter=($letter+':');reason=('未检测到 ' + $letter + ': 盘')} | ConvertTo-Json -Compress; exit }",
+    "if([int]$dr.DriveType -ne 3){ [pscustomobject]@{exists=$false;letter=($letter+':');reason=($letter + ': 不是本地固定磁盘（类型 ' + $dr.DriveType + '）')} | ConvertTo-Json -Compress; exit }",
+    "$root=$letter + ':\\'",
+    "$dirs=@();$files=@()",
+    "foreach($c in @(Get-ChildItem -LiteralPath $root -Force -ErrorAction SilentlyContinue)){",
+    "  if($c.PSIsContainer){",
+    "    $s=Get-Size $c.FullName",
+    "    if($s -lt 0){ $s=0 }",
+    "    $dirs += [pscustomobject]@{name=[string]$c.Name;path=[string]$c.FullName;bytes=[int64]$s}",
+    "  } else {",
+    "    $files += [pscustomobject]@{name=[string]$c.Name;path=[string]$c.FullName;bytes=[int64]$c.Length}",
+    "  }",
+    "}",
+    "$dc=$dirs.Count;$fc=$files.Count",
+    "$dirs=@($dirs | Sort-Object bytes -Descending | Select-Object -First 40)",
+    "$files=@($files | Sort-Object bytes -Descending | Select-Object -First 25)",
+    "$drv=[pscustomobject]@{exists=$true;letter=($letter+':');label=[string]$dr.VolumeName;fs=[string]$dr.FileSystem;total=[double]$dr.Size;free=[double]$dr.FreeSpace}",
+    "[pscustomobject]@{exists=$true;drive=$drv;folderCount=$dc;fileCount=$fc;folders=$dirs;files=$files} | ConvertTo-Json -Depth 5 -Compress"
+  ].join('\r\n');
+
+  const out = await execPS(ps, 240000);
+  let raw = {};
+  try { raw = JSON.parse(out.trim() || '{}'); } catch { throw new Error(L + ' 盘检测结果解析失败'); }
+  if (!raw.exists) {
+    const reason = str(raw.reason) || ('未检测到 ' + L + ' 盘');
+    return { exists: false, letter: L + ':', reason, drive: { exists: false, letter: L + ':', reason }, folderCount: 0, fileCount: 0, folders: [], files: [] };
+  }
+  const d = raw.drive || {};
+  const total = num(d.total), free = num(d.free);
+  const mapRow = (r) => ({ name: str(r.name), path: str(r.path), bytes: num(r.bytes) });
+  return {
+    exists: true, letter: L + ':', scannedAt: Date.now(),
+    drive: { exists: true, letter: str(d.letter) || (L + ':'), label: str(d.label), fs: str(d.fs), total, free, used: Math.max(0, total - free) },
+    folderCount: num(raw.folderCount), fileCount: num(raw.fileCount),
+    folders: asArr(raw.folders).map(mapRow).filter((x) => x.name),
+    files: asArr(raw.files).map(mapRow).filter((x) => x.name)
+  };
+}
+
 /* ---------- 清理 ---------- */
 const SAFE_GUARD = /^[A-Za-z]:\\[^\\]/; // 必须是盘符下的子路径，禁止盘根
 const FORBIDDEN = new Set([
@@ -447,4 +495,4 @@ async function clean(ids) {
   };
 }
 
-module.exports = { scan, clean, _internals: { buildGroups, SAFE_GUARD, FORBIDDEN } };
+module.exports = { scan, clean, scanDrive, _internals: { buildGroups, SAFE_GUARD, FORBIDDEN } };

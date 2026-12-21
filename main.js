@@ -502,6 +502,11 @@ ipcMain.handle('disk:clean', async (_e, ids) => {
     return Object.assign({ ok: true }, r);
   } catch (e) { return { ok: false, error: String((e && e.message) || e) || '清理失败' }; }
 });
+/* D 盘等固定磁盘检测（只读，不删除任何文件） */
+ipcMain.handle('disk:drive-scan', async (_e, letter) => {
+  try { return { ok: true, data: await diskclean.scanDrive(letter || 'D') }; }
+  catch (e) { return { ok: false, error: String((e && e.message) || e) || '检测失败' }; }
+});
 
 /* ---------- 优化方案（游戏 / 程序 / 系统，白名单 + 备份可回滚） ---------- */
 ipcMain.handle('tuneup:scan', async () => {

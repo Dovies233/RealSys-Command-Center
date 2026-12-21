@@ -33,6 +33,9 @@ contextBridge.exposeInMainWorld('desktop', {
      clean(ids) → { ok:true, freed, removed, failed, needsAdmin, disk }  */
   diskScan: () => ipcRenderer.invoke('disk:scan'),
   diskClean: (ids) => ipcRenderer.invoke('disk:clean', ids),
+  /* D 盘检测（只读）
+     driveScan(letter) → { ok:true, data:{ exists, letter, drive:{exists,label,fs,total,free,used}, folderCount, fileCount, folders:[{name,path,bytes}], files:[{name,path,bytes}] } } 或 { ok:false, error } */
+  driveScan: (letter) => ipcRenderer.invoke('disk:drive-scan', letter || 'D'),
 
   /* ---------- 优化方案 ----------
      scan() → { ok:true, data:{items:[{id,cat,title,desc,status,current,target,backedUp}],planName,backupCount} }
