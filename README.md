@@ -4,7 +4,7 @@ Windows 桌面系统管理与优化工具，基于 Electron 32 构建，支持�
 
 - 官网：<https://dovies233.github.io/RealSys-Command-Center/>
 - 最新版本下载：<https://github.com/Dovies233/RealSys-Command-Center/releases/latest>
-- 当前版本：2.2.0（Windows x64）
+- 当前版本：2.3.0（Windows x64）
 
 ## 功能
 
@@ -13,7 +13,7 @@ Windows 桌面系统管理与优化工具，基于 Electron 32 构建，支持�
 | 电脑概览 / 系统信息 / 监控中心 | `sysinfo.js`、`main.js` | 展示硬件与系统状态，并可一键回收内存 |
 | 一键优化 / 优化方案 | `tuneup.js`、`main.js` | 扫描并应用系统优化项，支持恢复默认；分类可折叠 |
 | 启动项管理 | `startup.js`、`main.js` | 查看与启停开机启动项，打开启动文件夹 |
-| C 盘清理 | `diskclean.js`、`main.js` | 扫描可清理项并按需清理 |
+| C 盘清理 | `diskclean.js`、`main.js` | 扫描可清理项并按需清理，含无用残留（DirectX 缓存、C 盘回收站、旧版系统升级暂存）与卸载后失效快捷方式 |
 | D 盘检测 | `diskclean.js`、`main.js` | 只读检测 D 盘容量与根目录文件夹 / 大文件占用排名 |
 | 游戏中心 / 显卡加速 | `gameboost.js`、`main.js` | 游戏配置、存档清理与性能方案导出 |
 | 在线更新 | `updater.js`、`preload.js` | 自动检查新版本，用户确认后下载、校验并静默安装 |

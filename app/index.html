@@ -1443,7 +1443,7 @@ html[data-motion="off"] .nav-btn,html[data-motion="off"] .quick-card,html[data-m
 
     <!-- C 盘清理 -->
     <section id="viewClean" class="view hidden">
-      <div class="panel card banner" style="margin:0"><svg class="icon"><use href="#i-info"/></svg><span>本页只清理<strong>缓存、日志与转储</strong>：显卡 / 游戏缓存、临时文件与网页缓存、预读取、npm / pip / 字体缓存、事件日志、错误报告、崩溃与内核转储、已下载的更新包。文档、照片、聊天记录、存档、书签与账号密码都不在清理范围；每一项都能单独勾选，没勾选的项目不会动。</span></div>
+      <div class="panel card banner" style="margin:0"><svg class="icon"><use href="#i-info"/></svg><span>本页只清理<strong>缓存、日志、转储与残留</strong>：显卡 / 游戏缓存、DirectX 着色器缓存、临时文件与网页缓存、预读取、npm / pip / 字体缓存、事件日志、错误报告、崩溃与内核转储、已下载的更新包，以及 C 盘回收站和卸载后失效的快捷方式。文档、照片、聊天记录、存档、书签、账号密码与仍有效的快捷方式都不在清理范围；每一项都能单独勾选，没勾选的项目不会动。</span></div>
 
       <div class="grid-4">
         <div class="panel card kpi" style="--accent:var(--indigo)">
@@ -1469,14 +1469,14 @@ html[data-motion="off"] .nav-btn,html[data-motion="off"] .quick-card,html[data-m
           <div class="kpi-head"><span>可清理</span><svg class="icon"><use href="#i-trash"/></svg></div>
           <div class="kpi-value" id="clnCleanable">--</div>
           <div class="kpi-sub mono" id="clnCleanableSub">检测中…</div>
-          <div class="src">缓存 + 日志 + 转储 + 更新残留</div>
+          <div class="src">缓存 + 日志 + 转储 + 更新残留 + 卸载残留</div>
         </div>
       </div>
 
       <div class="panel card">
         <div class="toolbar">
           <div class="cgroup-head" style="margin:0">
-            <h3 class="panel-title" style="margin:0"><svg class="icon"><use href="#i-trash"/></svg>C 盘缓存清单</h3>
+            <h3 class="panel-title" style="margin:0"><svg class="icon"><use href="#i-trash"/></svg>C 盘清理清单</h3>
             <span class="pill" id="clnAdminBadge">检测中</span>
           </div>
           <div class="opt-actions" style="margin:0">
@@ -1487,7 +1487,7 @@ html[data-motion="off"] .nav-btn,html[data-motion="off"] .quick-card,html[data-m
             <button class="btn primary" id="clnRunBtn" onclick="requestClean()">清理选中（0 B）</button>
           </div>
         </div>
-        <div class="hint" id="clnHint">正在读取本机缓存…</div>
+        <div class="hint" id="clnHint">正在读取本机可清理项…</div>
       </div>
 
       <div class="confirm-bar hidden" id="clnConfirm">
@@ -1501,8 +1501,8 @@ html[data-motion="off"] .nav-btn,html[data-motion="off"] .quick-card,html[data-m
       <div id="cleanGroups" class="clean-groups" style="display:grid;gap:12px"></div>
 
       <div class="panel card notice">
-        <b>清理口径：</b>每一项都指向固定的系统缓存 / 日志目录，删除的是目录里的内容，目录本身保留，程序下次运行会自动重建。<br>
-        ① <b>显卡缓存</b>只影响首次加载速度，画质与驱动设置不变；② <b>游戏缓存</b>不含游戏本体、存档与云存档；③ <b>软件缓存</b>不含文档、聊天记录、书签、密码与登录状态，预读取与字体缓存会自动重建；④ <b>系统日志与转储</b>仅清理事件日志（应用 / 系统 / 安装，不碰 Security 安全日志）、错误报告与 .dmp 转储，清空后无法再用于排障；⑤ <b>更新残留</b>是已装更新留下的安装包副本，需要时系统会重新下载。<br>
+        <b>清理口径：</b>每一项都指向固定的系统缓存 / 日志目录或可验证的残留，缓存类删除的是目录里的内容，目录本身保留，程序下次运行会自动重建。<br>
+        ① <b>显卡缓存</b>只影响首次加载速度，画质与驱动设置不变；② <b>游戏缓存</b>不含游戏本体、存档与云存档；③ <b>软件缓存</b>不含文档、聊天记录、书签、密码与登录状态，预读取与字体缓存会自动重建；④ <b>系统日志与转储</b>仅清理事件日志（应用 / 系统 / 安装，不碰 Security 安全日志）、错误报告与 .dmp 转储，清空后无法再用于排障；⑤ <b>更新残留</b>是已装更新留下的安装包副本，需要时系统会重新下载；⑥ <b>无用残留文件</b>包含 DirectX 着色器缓存、C 盘回收站、旧版系统升级暂存与服务临时文件，其中回收站清空后不可恢复，系统正在升级或回退时不要清理 $Windows.~BT / $Windows.~WS；⑦ <b>卸载后的剩余文件</b>只清理桌面 / 开始菜单中目标文件已不存在的 .lnk 快捷方式，有效快捷方式、网址快捷方式与 MSI / UWP 特殊快捷方式不会被删除。<br>
         「Windows.old」保留旧系统用于 10 天内回退，本页只统计不删除，建议在「设置 → 系统 → 存储 → 临时文件」里由系统处理；内核转储只在确认不需要分析蓝屏时清理；标注<b>需管理员</b>的项目在普通权限下不参与清理，可用右上角「以管理员身份重启」后再清。
       </div>
     </section>
@@ -1931,7 +1931,7 @@ function renderClean(){
   }
   if(!d){
     box.replaceChildren();
-    setText('clnHint',cleanState.loading?'正在扫描缓存目录，第一次约 3–15 秒…':'尚未读取缓存信息');
+    setText('clnHint',cleanState.loading?'正在扫描缓存与残留位置，第一次约 3–20 秒…':'尚未读取清理清单');
     updateCleanButton();
     return;
   }
@@ -1956,7 +1956,7 @@ async function loadCleanInfo(manual){
   }catch(e){cleanState.error=String((e&&e.message)||e);}
   cleanState.loading=false;
   renderClean();
-  if(manual&&!cleanState.error)toast('缓存清单已更新','success');
+  if(manual&&!cleanState.error)toast('清理清单已更新','success');
 }
 function toggleCleanItem(id){
   const it=cleanItemOf(id);if(!it||!it.cleanable)return;
@@ -1991,7 +1991,7 @@ function requestClean(){
   if(!cleanState.sel.size){toast('请先勾选要清理的项目','error');return;}
   const size=cleanSelectedBytes();
   const box=$('clnConfirm');if(!box)return;
-  $('clnConfirmText').innerHTML='将清理 <b>'+cleanState.sel.size+' 项</b>，预计释放 <b>'+fmtB(size)+'</b>。删除后不能恢复，程序与系统会按需重建缓存。';
+  $('clnConfirmText').innerHTML='将清理 <b>'+cleanState.sel.size+' 项</b>，预计释放 <b>'+fmtB(size)+'</b>。删除后不能恢复；缓存类项目会由程序或系统按需重建。';
   box.classList.remove('hidden');
   if(cleanState.timer)clearTimeout(cleanState.timer);
   cleanState.timer=setTimeout(cancelClean,15000);

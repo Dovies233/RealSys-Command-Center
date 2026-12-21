@@ -11,6 +11,8 @@
      · 系统日志与转储：CBS / DISM / WindowsUpdate / Panther / USO 日志、事件日志、
                        Windows 错误报告、程序崩溃转储、小型转储、内核转储
      · 更新残留：SoftwareDistribution\Download、传递优化缓存、$WinREAgent、Windows.old
+     · 无用残留：DirectX 着色器缓存、C 盘回收站、$Windows.~BT / $Windows.~WS、系统服务临时文件
+     · 卸载残留：桌面 / 开始菜单中目标已不存在的失效快捷方式（仅删除目标缺失的 .lnk）
    只删除白名单内的缓存内容并保留目录本身；事件日志只清 Application / System / Setup，
    不碰 Security 安全审计日志；Windows.old 仅统计不删除。
    另提供只读的 scanDrive(letter)：统计指定盘（默认 D 盘）容量与根目录一级文件夹 / 大文件占用。
@@ -61,7 +63,18 @@ function browserCacheItems() {
   return out;
 }
 
-function buildGroups(steam) {
+function buildGroups(env) {
+  const steam = env && env.steam ? env.steam : '';
+  const dirs = (env && env.folders) || {};
+  const uniqPaths = (list) => [...new Set(list.filter(Boolean).map((p) => path.normalize(String(p))))];
+  const desktopRoots = uniqPaths([
+    dirs.desktop || J(os.homedir(), 'Desktop'),
+    dirs.commonDesktop || J(process.env.PUBLIC || J(SYS, 'Users', 'Public'), 'Desktop')
+  ]);
+  const startRoots = uniqPaths([
+    dirs.startMenu || J(ROAM, 'Microsoft', 'Windows', 'Start Menu'),
+    dirs.commonStart || J(PROG, 'Microsoft', 'Windows', 'Start Menu')
+  ]);
   const groups = [];
 
   /* ---------- 1 显卡缓存 ---------- */
@@ -175,6 +188,29 @@ function buildGroups(steam) {
     ]
   });
 
+  /* ---------- 6 无用残留文件 ---------- */
+  groups.push({
+    id: 'residue', title: '无用残留文件', icon: 'i-refresh',
+    desc: '系统长期累积、正常使用不再需要的残留：DirectX 着色器缓存、C 盘回收站、旧版系统升级暂存与系统服务临时文件。文档、下载与已安装程序不在其中。',
+    items: [
+      item('rs0', 'DirectX 着色器缓存', J(LOCAL, 'D3DSCache'), 'contents', { note: '删除后游戏与三维程序首次启动会重新编译着色器，系统自动重建' }),
+      item('rs1', '回收站（仅 C 盘）', J(SYS, '$Recycle.Bin'), 'recycle', { drive: 'C', note: '清空后 C 盘回收站内已删除文件不可恢复；不影响其他磁盘回收站' }),
+      item('rs2', '旧版系统升级暂存 $Windows.~BT', J(SYS, '$Windows.~BT'), 'whole', { admin: true, note: '功能更新留下的安装暂存；系统正在升级或回退时不要清理' }),
+      item('rs3', '旧版系统升级下载 $Windows.~WS', J(SYS, '$Windows.~WS'), 'whole', { admin: true, note: '旧版 Windows 升级下载目录，升级完成后可清理' }),
+      item('rs4', '系统服务临时文件', J(WIN, 'ServiceProfiles', 'LocalService', 'AppData', 'Local', 'Temp'), 'contents', { admin: true, note: '系统服务账户的临时文件，被占用的会自动跳过' })
+    ]
+  });
+
+  /* ---------- 7 卸载后的剩余文件 ---------- */
+  groups.push({
+    id: 'uninstall', title: '卸载后的剩余文件', icon: 'i-plug',
+    desc: '软件卸载后仍留在桌面或开始菜单的失效快捷方式。只有目标文件已不存在、且所在磁盘在线的 .lnk 快捷方式才会被识别；仍有效的快捷方式、网址快捷方式与特殊 MSI / UWP 快捷方式不会动。',
+    items: [
+      item('un0', '桌面失效快捷方式', desktopRoots[0] || J(os.homedir(), 'Desktop'), 'orphanLinks', { roots: desktopRoots, note: '只删除目标文件已不存在的桌面快捷方式；仍有效的快捷方式不受影响' }),
+      item('un1', '开始菜单失效快捷方式', startRoots[0] || J(ROAM, 'Microsoft', 'Windows', 'Start Menu'), 'orphanLinks', { roots: startRoots, note: '扫描当前用户与所有用户的开始菜单，只删除目标已不存在的快捷方式' })
+    ]
+  });
+
   return groups;
 }
 
@@ -186,7 +222,9 @@ function item(id, label, p, mode, opt = {}) {
     admin: !!opt.admin,
     protected: !!opt.protected,
     keepLabel: opt.keepLabel || '',
-    note: opt.note || ''
+    note: opt.note || '',
+    roots: Array.isArray(opt.roots) ? opt.roots : [],
+    drive: opt.drive || ''
   };
 }
 
@@ -224,6 +262,32 @@ const PS_FUNCS = [
   '    }',
   '    return $sum',
   '  } catch { return -1 }',
+  '}',
+  'function Get-BrokenLinks([string[]]$roots){',
+  '  $out=@()',
+  '  try{ $sh=New-Object -ComObject WScript.Shell }catch{ return $out }',
+  '  foreach($r in @($roots)){',
+  '    if([string]::IsNullOrWhiteSpace([string]$r)){ continue }',
+  '    if(-not (Test-Path -LiteralPath ([string]$r))){ continue }',
+  '    foreach($f in @(Get-ChildItem -LiteralPath ([string]$r) -Recurse -Force -File -Filter "*.lnk" -ErrorAction SilentlyContinue)){',
+  '      try{',
+  '        $sc=$sh.CreateShortcut($f.FullName)',
+  '        $t=[string]$sc.TargetPath',
+  '        if([string]::IsNullOrWhiteSpace($t)){ continue }',
+  '        if(-not ($t.Length -ge 3 -and $t[1] -eq [char]58 -and $t[2] -eq [char]92)){ continue }',
+  '        $root=[System.IO.Path]::GetPathRoot($t)',
+  '        if([string]::IsNullOrWhiteSpace($root)){ continue }',
+  '        if(-not (Test-Path -LiteralPath $root)){ continue }',
+  '        if(-not (Test-Path -LiteralPath $t)){ $out += [pscustomobject]@{path=[string]$f.FullName;target=$t;bytes=[int64]$f.Length} }',
+  '      }catch{}',
+  '    }',
+  '  }',
+  '  return $out',
+  '}',
+  'function Get-BrokenLinkSize([string[]]$roots){',
+  '  [int64]$sum=0',
+  '  foreach($x in @(Get-BrokenLinks -roots $roots)){ $sum += [int64]$x.bytes }',
+  '  return $sum',
   '}'
 ].join('\r\n');
 
@@ -251,26 +315,37 @@ async function probe() {
     "$steam=''",
     "try{ $s=(Get-ItemProperty 'HKCU:\\Software\\Valve\\Steam' -Name SteamPath).SteamPath; if($s){ $steam=$s } }catch{}",
     "if(-not $steam){ foreach($c in @('C:\\Program Files (x86)\\Steam','C:\\Program Files\\Steam')){ if(Test-Path (Join-Path $c 'steamapps')){ $steam=$c; break } } }",
-    '[pscustomobject]@{admin=$adm;total=[double]$dr.Size;free=[double]$dr.FreeSpace;steam=$steam} | ConvertTo-Json -Compress'
+    "$sf=[pscustomobject]@{desktop=[Environment]::GetFolderPath('Desktop');commonDesktop=[Environment]::GetFolderPath('CommonDesktopDirectory');startMenu=[Environment]::GetFolderPath('StartMenu');commonStart=[Environment]::GetFolderPath('CommonStartMenu')}",
+    '[pscustomobject]@{admin=$adm;total=[double]$dr.Size;free=[double]$dr.FreeSpace;steam=$steam;folders=$sf} | ConvertTo-Json -Compress'
   ].join('\r\n');
   const out = await execPS(ps, 25000);
   let raw = {};
   try { raw = JSON.parse(out.trim() || '{}'); } catch { throw new Error('无法读取 C 盘容量'); }
+  const f = raw.folders || {};
   return {
     admin: !!raw.admin,
     total: num(raw.total),
     free: num(raw.free),
-    steam: str(raw.steam)
+    steam: str(raw.steam),
+    folders: {
+      desktop: str(f.desktop),
+      commonDesktop: str(f.commonDesktop),
+      startMenu: str(f.startMenu),
+      commonStart: str(f.commonStart)
+    }
   };
 }
 
 /* ---------- 扫描 ---------- */
 async function scan() {
   const env = await probe();
-  const groups = buildGroups(env.steam);
+  const groups = buildGroups(env);
 
   const all = [];
-  groups.forEach((g) => g.items.forEach((it) => all.push({ id: it.id, path: it.path, pattern: it.pattern })));
+  groups.forEach((g) => g.items.forEach((it) => all.push({
+    id: it.id, path: it.path, pattern: it.pattern, mode: it.mode,
+    roots: it.roots, drive: it.drive
+  })));
 
   const ps = [
     PS_FUNCS,
@@ -279,7 +354,11 @@ async function scan() {
     '$res=@()',
     'foreach($x in $t){',
     '  $n=-1',
-    '  if($x.pattern){',
+    '  if($x.mode -eq "orphanLinks"){',
+    '    $n=Get-BrokenLinkSize -roots @($x.roots)',
+    '  } elseif($x.mode -eq "recycle"){',
+    '    $n=Get-Size $x.path',
+    '  } elseif($x.pattern){',
     '    $n=Get-PatternSize $x.path $x.pattern',
     '  } else {',
     '    $n=Get-Size $x.path',
@@ -389,8 +468,8 @@ const FORBIDDEN = new Set([
 
 async function clean(ids) {
   const env = await probe();
-  // 用真实 Steam 路径重建一次，确保 id → path 映射与扫描时一致
-  const groups = buildGroups(env.steam);
+  // 用本次探测结果重建一次，确保 id → path / roots 映射与扫描时一致
+  const groups = buildGroups(env);
   const want = new Set((Array.isArray(ids) ? ids : []).map(String));
   const targets = [];
   groups.forEach((g) => g.items.forEach((it) => {
@@ -406,17 +485,41 @@ async function clean(ids) {
   }
 
   const payload = targets.map((t) => ({
-    id: t.id, path: t.path, mode: t.mode, pattern: t.pattern || '', logs: t.logs || ''
+    id: t.id, path: t.path, mode: t.mode, pattern: t.pattern || '', logs: t.logs || '',
+    roots: t.roots || [], drive: t.drive || ''
   }));
   const ps = [
     PS_FUNCS,
     '$adm=([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)',
     "$t=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('" + b64(payload) + "')) | ConvertFrom-Json",
-    'function Clear-One($p,$mode,$pat,$logs){',
+    'function Clear-One($p,$mode,$pat,$logs,$roots,$drive){',
     '  $r=[pscustomobject]@{freed=0;failed=0;missing=$false}',
+    '  if($mode -eq "orphanLinks"){',
+    '    $links=@(Get-BrokenLinks -roots @($roots))',
+    '    if(-not $links.Count){ $r.missing=$true; return $r }',
+    '    [int64]$before=0; $fail=0',
+    '    foreach($l in $links){',
+    '      $before += [int64]$l.bytes',
+    '      try{ Remove-Item -LiteralPath ([string]$l.path) -Force -ErrorAction Stop }catch{ $fail++ }',
+    '    }',
+    '    [int64]$after=0',
+    '    foreach($l in @(Get-BrokenLinks -roots @($roots))){ $after += [int64]$l.bytes }',
+    '    $r.freed=[math]::Max(0,$before-$after); $r.failed=$fail',
+    '    return $r',
+    '  }',
     '  if(-not (Test-Path -LiteralPath $p)){ $r.missing=$true; return $r }',
     '  $before=Get-Size $p',
     '  $fail=0',
+    '  if($mode -eq "recycle"){',
+    '    if($before -le 0){ return $r }',
+    '    $dl=[string]$drive',
+    '    if(-not $dl){ $dl=([string]$p).Substring(0,1) }',
+    '    try{ Clear-RecycleBin -DriveLetter $dl -Force -Confirm:$false -ErrorAction Stop }catch{ $fail++ }',
+    '    $after=Get-Size $p',
+    '    if($after -lt 0){ $after=0 }',
+    '    $r.freed=[math]::Max(0,$before-$after); $r.failed=$fail',
+    '    return $r',
+    '  }',
     '  if($mode -eq "wevt"){',
     '    foreach($ln in @($logs.Split(","))){',
     '      $name=$ln.Trim(); if(-not $name){ continue }',
@@ -453,7 +556,7 @@ async function clean(ids) {
     '}',
     '$out=@()',
     'foreach($x in $t){',
-    '  $c=Clear-One $x.path $x.mode $x.pattern $x.logs',
+    '  $c=Clear-One $x.path $x.mode $x.pattern $x.logs $x.roots $x.drive',
     '  $out += [pscustomobject]@{id=$x.id;freed=$c.freed;failed=$c.failed;missing=$c.missing}',
     '}',
     '$dr=Get-CimInstance Win32_LogicalDisk -Filter "DeviceID=\'C:\'"',
