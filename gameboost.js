@@ -20,7 +20,7 @@ const os = require('os');
 
 const CFG = path.join(
   process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming'),
-  'RealSys Command Center', 'gameboost-profiles.json'
+  'RealSys', 'gameboost-profiles.json'
 );
 
 /* ---------- 游戏中文名对照（exe 名 / 目录名 → 中文） ---------- */
@@ -1021,7 +1021,7 @@ function exportPlan(id, values, gameName) {
     });
     lines.push('');
   });
-  lines.push('说明：本清单由 RealSys Command Center 生成，设置需你在此游戏的 NVIDIA App 页面中套用。');
+  lines.push('说明：本清单由 RealSys 生成，设置需你在此游戏的 NVIDIA App 页面中套用。');
   return { ok: true, text: lines.join('\n') };
 }
 

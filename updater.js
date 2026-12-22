@@ -1,9 +1,9 @@
-/* RealSys Command Center —— 在线更新
+/* RealSys —— 在线更新
  *
  * 更新源：任意可直链访问的 HTTPS 静态目录（对象存储 / 自建 nginx 等）。
  * 目录内需要放置：
  *   latest.json                               版本清单（见 tools/make-update-feed.js）
- *   RealSys-Command-Center-<version>-setup.exe 对应版本安装包
+ *   RealSys-<version>-setup.exe 对应版本安装包
  *
  * 行为（与设置页「在线更新」一致）：
  *   1. 启动后延迟检查，仅提示新版本，不自动下载；

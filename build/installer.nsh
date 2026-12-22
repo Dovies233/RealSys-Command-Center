@@ -9,6 +9,10 @@
 !macro customUnInstall
   SetOutPath "$TEMP"
   IfFileExists "$TEMP\realsys-wipe-data.flag" 0 skipWipeData
+    RMDir /r "$APPDATA\RealSys"
+    RMDir /r "$LOCALAPPDATA\RealSys"
+    RMDir /r "$APPDATA\realsys"
+    RMDir /r "$LOCALAPPDATA\realsys"
     RMDir /r "$APPDATA\RealSys Command Center"
     RMDir /r "$LOCALAPPDATA\RealSys Command Center"
     RMDir /r "$APPDATA\realsys-command-center"

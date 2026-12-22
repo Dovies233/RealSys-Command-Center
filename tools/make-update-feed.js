@@ -1,6 +1,6 @@
 /* 生成在线更新清单 dist/latest.json
  * 用法：node tools/make-update-feed.js [--notes "更新说明"] [--notes-file 路径]
- * 需先完成 nsis 打包，存在 dist/RealSys-Command-Center-<version>-setup.exe。
+ * 需先完成 nsis 打包，存在 dist/RealSys-<version>-setup.exe。
  * 之后把 dist/latest.json 与安装包一起上传到 update-config.json 的 baseUrl 目录即可。
  */
 const fs = require('fs');
@@ -11,7 +11,7 @@ const root = path.resolve(__dirname, '..');
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 const version = pkg.version;
 const distDir = path.join(root, 'dist');
-const file = `RealSys-Command-Center-${version}-setup.exe`;
+const file = `RealSys-${version}-setup.exe`;
 const setupPath = path.join(distDir, file);
 
 function arg(name, def) {

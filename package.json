@@ -1,7 +1,7 @@
 {
-  "name": "realsys-command-center",
-  "version": "2.6.7",
-  "description": "RealSys Command Center - local system info, startup manager and optimizer",
+  "name": "realsys",
+  "version": "2.6.8",
+  "description": "RealSys - local system info, startup manager and optimizer",
   "main": "main.js",
   "author": "RealSys",
   "license": "MIT",
@@ -20,8 +20,8 @@
     "electron-builder": "24.13.3"
   },
   "build": {
-    "appId": "com.realsys.commandcenter",
-    "productName": "RealSys Command Center",
+    "appId": "com.realsys.app",
+    "productName": "RealSys",
     "electronDist": "node_modules/electron/dist",
     "directories": {
       "output": "dist",
@@ -54,17 +54,17 @@
       ]
     },
     "portable": {
-      "artifactName": "RealSys-Command-Center-${version}-portable.exe"
+      "artifactName": "RealSys-${version}-portable.exe"
     },
     "nsis": {
-      "artifactName": "RealSys-Command-Center-${version}-setup.exe",
+      "artifactName": "RealSys-${version}-setup.exe",
       "oneClick": false,
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "include": "build/installer.nsh",
-      "uninstallDisplayName": "RealSys Command Center"
+      "uninstallDisplayName": "RealSys"
     }
   }
 }

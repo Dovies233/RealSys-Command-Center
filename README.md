@@ -1,10 +1,12 @@
-# RealSys Command Center
+# RealSys
 
 Windows 桌面系统管理与优化工具，基于 Electron 32 构建，支持在线检查更新。
 
+> 软件名称已简化为 **RealSys**；GitHub 仓库与官网地址仍沿用 RealSys-Command-Center。
+
 - 官网：<https://dovies233.github.io/RealSys-Command-Center/>
 - 最新版本下载：<https://github.com/Dovies233/RealSys-Command-Center/releases/latest>
-- 当前版本：2.6.7（Windows x64）
+- 当前版本：2.6.8（Windows x64）
 
 ## 功能
 
@@ -77,7 +79,7 @@ npm run site
 
 产物说明：
 
-- `dist/RealSys-Command-Center-<版本>-setup.exe`：NSIS 安装包
+- `dist/RealSys-<版本>-setup.exe`：NSIS 安装包
 - `dist/latest.json`：版本、文件名、大小、SHA-256、发布日期与更新说明
 - `dist-site/index.html`：内联样式、脚本与图标的单文件官网，对应仓库根目录 `index.html`
 - `dist-site/update-config.json`：写入更新源 `baseUrl` 的配置副本

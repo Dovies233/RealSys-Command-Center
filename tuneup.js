@@ -13,7 +13,7 @@ const os = require('os');
 
 const BACKUP = path.join(
   process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming'),
-  'RealSys Command Center', 'tuneup-backup.json'
+  'RealSys', 'tuneup-backup.json'
 );
 
 /* ---------- 白名单定义 ---------- */

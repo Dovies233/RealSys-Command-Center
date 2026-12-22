@@ -10,7 +10,23 @@ const tuneup = require('./tuneup');
 const gameboost = require('./gameboost');
 const updater = require('./updater');
 
-const APP_NAME = 'RealSys Command Center';
+const APP_NAME = 'RealSys';
+const LEGACY_USER_DIRS = ['RealSys Command Center', 'realsys-command-center'];
+/* 从旧版（RealSys Command Center）升级到 RealSys 时，自动沿用旧的主题、窗口位置与配置 */
+function migrateLegacyUserData() {
+  try {
+    const cur = app.getPath('userData');
+    if (fs.existsSync(path.join(cur, 'theme.txt')) || fs.existsSync(path.join(cur, 'window-state.json'))) return;
+    const appData = app.getPath('appData');
+    for (const old of LEGACY_USER_DIRS) {
+      const src = path.join(appData, old);
+      if (src === cur || !fs.existsSync(src)) continue;
+      fs.cpSync(src, cur, { recursive: true, force: false, errorOnExist: false });
+      break;
+    }
+  } catch { /* 迁移失败不影响启动 */ }
+}
+migrateLegacyUserData();
 
 /* ---------- 显卡加速回退 ----------
    某些环境（远程会话、受限桌面、驱动异常）里 GPU 进程会被系统掐掉，
@@ -231,6 +247,7 @@ function portableExePath() {  const p = process.env.PORTABLE_EXECUTABLE_FILE;
 function findUninstaller() {
   const dir = path.dirname(app.getPath('exe'));
   const local = [
+    'Uninstall RealSys.exe',
     'Uninstall RealSys Command Center.exe',
     'Uninstall RealSys-Command-Center.exe',
     'uninstall.exe',
@@ -276,7 +293,7 @@ function installInfo() {
 function dataDirs() {
   const list = [app.getPath('userData')];
   const names = [
-    'RealSys Command Center', 'realsys-command-center', 'RealSys-Command-Center',
+    'RealSys', 'realsys', 'RealSys Command Center', 'realsys-command-center', 'RealSys-Command-Center',
     // 自动更新解包/暂存目录：卸载后同样不该留下
     'realsys-command-center-updater'
   ];
