@@ -764,6 +764,21 @@ body{
   .quick-card small{min-height:0}
 }
 html[data-motion="off"] .nav-btn,html[data-motion="off"] .quick-card,html[data-motion="off"] .nav-indicator{transition:none!important}
+/* ---------- 云端账户 ---------- */
+.cloud-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--muted,#8a8f98);flex:none}
+.cloud-pill .cloud-dot{width:7px;height:7px}
+.cloud-pill.on .cloud-dot{background:var(--green,#4f9d69);box-shadow:0 0 0 3px color-mix(in srgb,var(--green,#4f9d69) 24%,transparent)}
+.cloud-pill.syncing .cloud-dot{background:var(--amber,#c9a24a);animation:cloudPulse 1s ease-in-out infinite}
+@keyframes cloudPulse{0%,100%{opacity:1}50%{opacity:.35}}
+.cloud-card{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--soft)}
+.cloud-card .cloud-dot{width:9px;height:9px}
+.cloud-card.on .cloud-dot{background:var(--green,#4f9d69)}
+.cloud-card.busy .cloud-dot{background:var(--amber,#c9a24a);animation:cloudPulse 1s ease-in-out infinite}
+.cloud-info{display:flex;flex-direction:column;min-width:0;gap:2px}
+.cloud-info b{font-size:calc(12px * var(--fs,1));color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cloud-info small{font-size:calc(10.5px * var(--fs,1));color:var(--muted,#8a8f98);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cloud-actions{display:flex;gap:8px;margin-top:10px}
+.cloud-actions .btn{flex:1}
 </style>
 </head>
 <body>
@@ -837,6 +852,7 @@ html[data-motion="off"] .nav-btn,html[data-motion="off"] .quick-card,html[data-m
     <div class="top-slogan">让电脑保持清爽、流畅、可控</div>
     <div class="top-actions">
       <button class="update-pill hidden" id="updatePill" onclick="openUpdateModal()" title="发现新版本，点击查看更新内容" aria-label="发现新版本"><svg class="icon"><use href="#i-download"/></svg><span id="updatePillText">新版本</span></button>
+      <button class="update-pill cloud-pill" id="cloudPill" onclick="cloudPillClick()" title="RealSys 云端账户：未登录" aria-label="RealSys 云端账户"><i class="cloud-dot" id="cloudPillDot"></i><span id="cloudPillText">云端 · 未登录</span></button>
 
       <div class="font-ctrl" title="拖动调整字体大小：
 小 / 标准 / 大 / 特大">
@@ -872,7 +888,7 @@ html[data-motion="off"] .nav-btn,html[data-motion="off"] .quick-card,html[data-m
       <button class="nav-btn" data-view="gpu"><svg class="icon"><use href="#i-chip"/></svg><span>显卡加速</span></button>
       <span class="nav-indicator" id="navIndicator"></span>
     </nav>
-    <div class="rail-foot"><span class="rail-dot"></span>本地运行 · 不上传数据</div>
+    <div class="rail-foot"><span class="rail-dot"></span>本地优先 · 登录后可云端同步</div>
   </aside>
 
   <main class="scroll">
@@ -933,7 +949,7 @@ html[data-motion="off"] .nav-btn,html[data-motion="off"] .quick-card,html[data-m
         </div>
       </div>
 
-      <div class="panel card notice home-note">所有检测与优化都在本机完成，不联网、不上传。每个项目都可以单独勾选或恢复，重要文件与个人数据不在清理范围内。</div>
+      <div class="panel card notice home-note">所有检测与优化都在本机完成，不联网、不上传；只有你主动登录云端账户后，系统日志与检测快照才会保存到云端。每个项目都可以单独勾选或恢复，重要文件与个人数据不在清理范围内。</div>
     </section>
 
     <!-- 监控视图 -->
@@ -1038,7 +1054,7 @@ html[data-motion="off"] .nav-btn,html[data-motion="off"] .quick-card,html[data-m
 
     <!-- 系统信息视图 -->
     <section id="viewSys" class="view">
-      <div class="panel card banner" style="margin:0"><svg class="icon"><use href="#i-info"/></svg><span>下列硬件与系统参数由程序在本机实时读取（WMI / CIM、注册表与存储模块），换一台电脑运行会自动识别该机配置；不联网、不上传、不做任何写入。</span></div>
+      <div class="panel card banner" style="margin:0"><svg class="icon"><use href="#i-info"/></svg><span>下列硬件与系统参数由程序在本机实时读取（WMI / CIM、注册表与存储模块），换一台电脑运行会自动识别该机配置；读取过程不联网、不上传、不做任何写入；登录云端账户后才会把检测摘要保存到你的云端历史。</span></div>
 
       <div class="grid-4">
         <div class="panel card kpi" style="--accent:var(--indigo)">
@@ -1706,6 +1722,23 @@ html[data-motion="off"] .nav-btn,html[data-motion="off"] .quick-card,html[data-m
           <button data-val="dscan">磁盘检测</button>
         </div>
       </section>
+      <section class="set-sec" id="setCloudSec">
+        <h4>云端账户</h4>
+        <p class="set-note">登录 RealSys 账户后，系统日志与检测快照会自动保存到云端，可在任意设备的浏览器中查看云端历史；记录只属于当前账号，仅本人可见。不登录时所有功能照常本地使用，不会上传数据。</p>
+        <div class="cloud-card" id="cloudCard">
+          <i class="cloud-dot"></i>
+          <div class="cloud-info"><b id="cloudTitle">正在检查登录状态…</b><small id="cloudSub">连接 RealSys 云端账户</small></div>
+        </div>
+        <div class="cloud-actions">
+          <button class="btn primary" id="cloudLoginBtn" onclick="cloudOpen('login')">登录 / 注册</button>
+          <button class="btn" id="cloudHistoryBtn" onclick="cloudOpen('history')">云端历史</button>
+        </div>
+        <div class="cloud-actions">
+          <button class="btn hidden" id="cloudSyncBtn" onclick="cloudSyncNow()">立即同步</button>
+          <button class="btn hidden" id="cloudLogoutBtn" onclick="cloudLogout()">退出登录</button>
+        </div>
+        <p class="set-note" id="cloudSyncNote" style="margin:8px 0 0">未登录：记录只保存在本机，不会上传任何数据。</p>
+      </section>
       <section class="set-sec" id="setUpdateSec">
         <h4>软件更新</h4>
         <p class="set-note">当前版本 <b id="setUpdateVer">--</b>。发现新版本时只提示、不自动下载；确认后才会下载并校验 SHA-256，再静默覆盖安装并自动重启，无需手动下载安装包。</p>
@@ -1764,6 +1797,7 @@ function addLog(msg,type){
   const entry={time:Date.now(),type:type||'info',msg:String(msg)};
   state.logs.push(entry);if(state.logs.length>100)state.logs.shift();
   renderLog(entry);saveLogs();
+  try{cloudTrackLog(entry);}catch(e){}
 }
 function renderLog(entry){
   const body=$('logBody');const div=document.createElement('div');
@@ -1777,6 +1811,274 @@ function toast(msg,type){
   const t=document.createElement('div');t.className='toast '+(type||'');t.textContent=msg;
   $('toasts').appendChild(t);setTimeout(()=>{t.style.opacity='0';t.style.transition='opacity .25s';setTimeout(()=>t.remove(),260);},2500);
 }
+
+/* ---------- 云端账户与历史同步 ----------
+   登录后把「系统日志」与「检测快照」保存到 RealSys 云端（仅当前账号可见）。
+   所有云端请求都经 preload 暴露的 desktop.cloud → 主进程隐藏窗口执行；
+   未登录时只在本机排队（最多 250 条），登录后自动补传。 */
+const LS_CLOUD_Q='realsys.cloud.queue.v2',LS_CLOUD_DEV='realsys.cloud.device.v2';
+const cloudApi=()=>(window.desktop&&window.desktop.cloud)?window.desktop.cloud:null;
+const cloudState={supported:!!cloudApi(),status:'checking',user:null,syncing:false,lastSync:0,lastError:'',pending:0,online:true};
+const cloudSnapAt={sys:0,disk:{},gap:180000};
+let cloudSeq=0,cloudSyncTimer=null,cloudSyncingNow=false;
+function cloudDevice(){
+  try{
+    let id=localStorage.getItem(LS_CLOUD_DEV);
+    if(!id){id='dev-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10);localStorage.setItem(LS_CLOUD_DEV,id);}
+    return id;
+  }catch(e){return 'dev-local';}
+}
+function cloudQueue(){
+  try{const a=JSON.parse(localStorage.getItem(LS_CLOUD_Q)||'[]');return Array.isArray(a)?a:[];}catch(e){return [];}
+}
+function cloudSaveQueue(q){
+  try{localStorage.setItem(LS_CLOUD_Q,JSON.stringify(q.slice(-250)));}catch(e){}
+  cloudState.pending=q.length;
+}
+const CLOUD_CAT_RULES=[
+  [/^\[SYS\]/i,'system'],
+  [/^\[CLEAN\]/i,'clean'],
+  [/^\[DSCAN\]/i,'disk'],
+  [/^\[OPT\]/i,'tune'],
+  [/^\[TUNE\]/i,'tune'],
+  [/^\[STARTUP\]/i,'startup'],
+  [/^\[GPU\]/i,'gpu'],
+  [/^\[UPDATE\]/i,'update'],
+  [/^\[NET\]/i,'network'],
+  [/^\[BENCH\]/i,'bench'],
+  [/^\[EXPORT\]/i,'export'],
+  [/^\[GAME\]/i,'game']
+];
+function cloudCategoryOf(msg){
+  const s=String(msg||'');
+  for(let i=0;i<CLOUD_CAT_RULES.length;i++){if(CLOUD_CAT_RULES[i][0].test(s))return CLOUD_CAT_RULES[i][1];}
+  return 'other';
+}
+function cloudTitleOf(msg){
+  const s=String(msg||'').replace(/^\[[A-Z]+\]\s*/,'').trim();
+  return (s||'系统日志').slice(0,120);
+}
+function cloudDeviceName(){
+  try{
+    const c=sysState&&sysState.data&&sysState.data.computer;
+    return (c&&(c.name||c.model))||'RealSys PC';
+  }catch(e){return 'RealSys PC';}
+}
+function cloudVersion(){
+  try{return (updateState&&updateState.current)?String(updateState.current):'';}catch(e){return '';}
+}
+function cloudUserLabel(u){
+  if(!u)return '';
+  if(u.email){const p=String(u.email).split('@');return p[0].slice(0,2)+'***@'+(p[1]||'');}
+  if(u.phone){const d=String(u.phone).replace(/\D/g,'');return d.length>=11?d.slice(0,3)+'****'+d.slice(-4):String(u.phone);}
+  return u.name||('账号 '+String(u.id||'').slice(-6));
+}
+function cloudEnqueue(rec){
+  if(!cloudState.supported||!rec)return;
+  const q=cloudQueue();q.push(rec);cloudSaveQueue(q);
+  renderCloud();
+  cloudScheduleSync(2600);
+}
+function cloudTrackLog(entry){
+  if(!cloudState.supported||!entry)return;
+  const msg=String(entry.msg||'');
+  if(/^\[CLOUD\]/.test(msg))return;                         /* 不同步云端模块自身的日志，避免循环 */
+  if(/^\[UI\] Settings opened/.test(msg))return;            /* 开关设置面板这类界面动作不写入云端历史 */
+  cloudEnqueue({
+    client_id:'log:'+cloudDevice()+':'+entry.time+':'+(++cloudSeq),
+    kind:'log',category:cloudCategoryOf(msg),title:cloudTitleOf(msg),detail:msg,
+    device_name:cloudDeviceName(),app_version:cloudVersion(),
+    occurred_at:new Date(entry.time).toISOString()
+  });
+}
+function cloudSnapAllowed(key){const now=Date.now();if(now-cloudSnapAt[key]<cloudSnapAt.gap)return false;cloudSnapAt[key]=now;return true;}
+function cloudSnapshotSystem(d){
+  if(!cloudState.supported||!d)return;
+  if(!cloudSnapAllowed('sys'))return;
+  const comp=d.computer||{},os=d.os||{},cpu=d.cpu||{},mem=d.memory||{};
+  const diskArr=Array.isArray(d.disks)?d.disks:((d.disks&&d.disks.items)||[]);
+  const volArr=Array.isArray(d.volumes)?d.volumes:((d.volumes&&d.volumes.items)||[]);
+  const gpus=Array.isArray(d.gpus)?d.gpus:[];
+  const summary=[
+    {label:'设备',value:[comp.maker,comp.model].filter(Boolean).join(' ')||comp.name||'未知设备'},
+    {label:'处理器',value:(cpu.name||'未知')+(cpu.cores?'（'+cpu.cores+' 核 '+(cpu.threads||cpu.cores)+' 线程）':'')},
+    {label:'内存',value:fmtGb(mem.total)},
+    {label:'显卡',value:gpus.map(g=>g.name).filter(Boolean).join(' / ')||'未知'},
+    {label:'系统',value:[os.caption,os.arch].filter(Boolean).join(' · ')||'Windows'},
+    {label:'版本号',value:os.display||((os.build||'')+(os.ubr?'.'+os.ubr:''))||'未知'}
+  ];
+  const payload={
+    summary,
+    computer:{name:comp.name,maker:comp.maker,model:comp.model,type:comp.type},
+    os:{caption:os.caption,display:os.display,build:os.build,ubr:os.ubr,arch:os.arch,install:os.install},
+    cpu:{name:cpu.name,cores:cpu.cores,threads:cpu.threads,mhz:cpu.mhz},
+    memory:{total:mem.total,free:mem.free},
+    gpus:gpus.map(g=>({name:g.name,vram:g.vram,driver:g.driver})),
+    disks:diskArr.slice(0,12).map(x=>({model:x.model,bytes:x.bytes})),
+    volumes:volArr.slice(0,12).map(v=>({letter:v.letter,label:v.label,fs:v.fs,bytes:v.bytes,free:v.free}))
+  };
+  cloudEnqueue({
+    client_id:'snap:sys:'+cloudDevice()+':'+Date.now(),
+    kind:'snapshot',category:'snapshot',
+    title:'硬件检测快照 · '+(os.caption||'Windows'),
+    detail:'设备 '+(comp.name||comp.model||'未知')+'；'+(cpu.name||'未知处理器')+'；内存 '+fmtGb(mem.total)+'；显卡 '+(gpus.map(g=>g.name).filter(Boolean).join(' / ')||'未知'),
+    payload,device_name:cloudDeviceName(),app_version:cloudVersion(),
+    occurred_at:new Date().toISOString()
+  });
+}
+function cloudSnapshotDisk(d,L){
+  if(!cloudState.supported||!d||!d.exists)return;
+  const key='disk:'+L;
+  if(!cloudSnapAllowed(key))return;
+  const drive=d.drive||{};
+  const total=drive.total||0,used=drive.used||0,free=drive.free||0;
+  const folders=(d.folders||[]).slice().sort((a,b)=>(b.bytes||0)-(a.bytes||0)).slice(0,10).map(f=>({name:f.name,bytes:f.bytes}));
+  const files=(d.files||[]).slice().sort((a,b)=>(b.bytes||0)-(a.bytes||0)).slice(0,10).map(f=>({name:f.name,bytes:f.bytes}));
+  const summary=[
+    {label:'磁盘',value:L+(drive.label?' '+drive.label:'')},
+    {label:'已用 / 总计',value:fmtGb(used)+' / '+fmtGb(total)},
+    {label:'可用空间',value:fmtGb(free)},
+    {label:'文件夹',value:String(d.folderCount||0)+' 个'},
+    {label:'大文件',value:String(d.fileCount||0)+' 个'}
+  ];
+  cloudEnqueue({
+    client_id:'snap:disk:'+cloudDevice()+':'+L+':'+Date.now(),
+    kind:'snapshot',category:'snapshot',
+    title:'磁盘检测快照 · '+L+(drive.label?' '+drive.label:''),
+    detail:'已用 '+fmtGb(used)+' / '+fmtGb(total)+'，可用 '+fmtGb(free)+'；目录 '+(d.folderCount||0)+' 个，文件 '+(d.fileCount||0)+' 个',
+    payload:{summary,drive:{letter:drive.letter||L,label:drive.label||'',fs:drive.fs||'',total,free,used},folderCount:d.folderCount||0,fileCount:d.fileCount||0,topFolders:folders,topFiles:files},
+    device_name:cloudDeviceName(),app_version:cloudVersion(),
+    occurred_at:new Date().toISOString()
+  });
+}
+function cloudScheduleSync(delay){
+  if(!cloudState.supported||cloudState.status!=='signedIn')return;
+  if(cloudSyncTimer)clearTimeout(cloudSyncTimer);
+  cloudSyncTimer=setTimeout(()=>{cloudSyncTimer=null;cloudSyncNow(true);},typeof delay==='number'?delay:2600);
+}
+async function cloudSyncNow(silent){
+  const api=cloudApi();
+  if(!api){if(silent!==true)toast('当前环境不支持云端同步','error');return;}
+  if(cloudState.status!=='signedIn'){if(silent!==true)toast('请先登录 RealSys 云端账户','info');return;}
+  if(cloudSyncingNow){if(silent!==true)toast('正在同步中，请稍候','info');return;}
+  let q=cloudQueue();
+  if(!q.length){if(silent!==true)toast('没有需要同步的新记录','info');return;}
+  cloudSyncingNow=true;cloudState.syncing=true;renderCloud();
+  let pushed=0,inserted=0,err='';
+  try{
+    while(q.length){
+      const batch=q.slice(0,60);
+      const r=await api.push(batch);
+      if(!r||!r.ok){err=(r&&r.error)||'同步失败';break;}
+      pushed+=batch.length;inserted+=(r.inserted||0);
+      q=q.slice(batch.length);cloudSaveQueue(q);
+      if(!batch.length)break;
+    }
+  }catch(e){err=String((e&&e.message)||e);}
+  cloudSyncingNow=false;cloudState.syncing=false;
+  if(!err){
+    cloudState.lastSync=Date.now();cloudState.lastError='';cloudState.online=true;
+    renderCloud();
+    if(pushed)addLog('[CLOUD] Synced '+pushed+' record(s) to cloud ('+inserted+' new)','info');
+    if(silent!==true)toast('云端同步完成：'+pushed+' 条','success');
+  }else{
+    cloudState.lastError=err;renderCloud();
+    if(silent!==true)toast('云端同步失败：'+err,'error');
+  }
+}
+function cloudApplyState(s){
+  if(!s||typeof s!=='object')return;
+  const prev=cloudState.status;
+  if(s.ok){
+    cloudState.user=s.user||null;
+    cloudState.status=s.user?'signedIn':'signedOut';
+    cloudState.lastError='';cloudState.online=true;
+  }else{
+    cloudState.online=false;
+    if(cloudState.status!=='signedIn')cloudState.status='error';
+    cloudState.lastError=s.error||'无法连接云端服务';
+  }
+  renderCloud();
+  if(prev!=='signedIn'&&cloudState.status==='signedIn'){
+    if(prev!=='checking')toast('已登录 RealSys 云端账户：'+cloudUserLabel(cloudState.user),'success');
+    addLog('[CLOUD] Signed in as '+cloudUserLabel(cloudState.user),'info');
+    cloudScheduleSync(1200);
+  }else if(prev==='signedIn'&&cloudState.status==='signedOut'){
+    toast('已退出云端账户','info');
+    addLog('[CLOUD] Signed out','info');
+    if(cloudSyncTimer){clearTimeout(cloudSyncTimer);cloudSyncTimer=null;}
+  }
+}
+async function cloudRefreshState(){
+  const api=cloudApi();
+  if(!api){cloudState.status='unsupported';renderCloud();return;}
+  try{const r=await api.getState();cloudApplyState(r||{ok:false,error:'无法读取登录状态'});}
+  catch(e){cloudApplyState({ok:false,error:String((e&&e.message)||e)});}
+}
+async function initCloud(){
+  cloudState.pending=cloudQueue().length;
+  const api=cloudApi();
+  if(!api){cloudState.status='unsupported';renderCloud();return;}
+  cloudState.status='checking';renderCloud();
+  try{if(typeof api.onState==='function')api.onState(cloudApplyState);}catch(e){}
+  await cloudRefreshState();
+  if(cloudState.status==='signedIn')cloudScheduleSync(1500);
+}
+function renderCloud(){
+  const st=cloudState,signed=st.status==='signedIn';
+  const pill=$('cloudPill'),ptext=$('cloudPillText');
+  if(pill){
+    pill.classList.toggle('on',signed);
+    pill.classList.toggle('syncing',!!st.syncing);
+    pill.title=signed?('RealSys 云端账户：'+cloudUserLabel(st.user)+'（点击查看云端历史）'):'RealSys 云端账户：未登录（点击登录，云端保存系统日志与检测快照）';
+    if(ptext)ptext.textContent=signed?('云端 · '+cloudUserLabel(st.user)):'云端 · 未登录';
+  }
+  const card=$('cloudCard');
+  if(card){card.classList.toggle('on',signed);card.classList.toggle('busy',st.status==='checking'||st.syncing);}
+  let title='正在检查登录状态…',sub='连接 RealSys 云端账户';
+  if(st.status==='unsupported'){title='当前环境不支持云端同步';sub='请使用桌面版 RealSys';}
+  else if(st.status==='checking'){title='正在检查登录状态…';sub='连接 RealSys 云端账户';}
+  else if(signed){
+    title='已登录 · '+cloudUserLabel(st.user);
+    if(st.syncing)sub='正在同步到云端…';
+    else if(st.pending>0)sub='有 '+st.pending+' 条记录等待同步';
+    else if(st.lastSync)sub='上次同步 '+new Date(st.lastSync).toLocaleTimeString('zh-CN',{hour12:false})+' · 云端已是最新';
+    else sub='已连接云端，记录会自动保存';
+  }
+  else if(st.status==='error'){title='无法连接云端服务';sub=st.lastError||'请检查网络后重试';}
+  else {title='未登录';sub='记录只保存在本机，登录后自动同步到云端';}
+  setText('cloudTitle',title);setText('cloudSub',sub);
+  const login=$('cloudLoginBtn'),hist=$('cloudHistoryBtn'),sync=$('cloudSyncBtn'),out=$('cloudLogoutBtn'),note=$('cloudSyncNote');
+  if(login)login.classList.toggle('hidden',signed);
+  if(out)out.classList.toggle('hidden',!signed);
+  if(hist)hist.textContent=(signed&&st.pending>0)?('云端历史（'+st.pending+' 待同步）'):'云端历史';
+  if(sync)sync.classList.toggle('hidden',!signed);
+  if(note){
+    if(st.status==='unsupported')note.textContent='当前环境无法使用云端同步，请使用桌面版 RealSys。';
+    else if(signed)note.textContent=(st.pending>0?'新产生的日志与检测快照会先暂存在本机，联网后自动同步（当前待同步 '+st.pending+' 条）。':'新产生的日志与检测快照会自动保存到云端，仅当前账号可见。');
+    else if(st.status==='error')note.textContent='暂时连不上云端：记录继续保存在本机，登录后会自动补齐同步。';
+    else note.textContent='未登录：记录只保存在本机，不会上传任何数据。';
+  }
+}
+window.cloudOpen=async function(target){
+  const api=cloudApi();
+  if(!api){toast('当前环境不支持云端账户','error');return;}
+  try{await api.open(target==='history'?'history':'login');}
+  catch(e){toast('打开账户中心失败：'+String((e&&e.message)||e),'error');}
+};
+window.cloudPillClick=function(){
+  if(!cloudApi()){toast('当前环境不支持云端账户','error');return;}
+  window.cloudOpen(cloudState.status==='signedIn'?'history':'login');
+};
+window.cloudLogout=async function(){
+  const api=cloudApi();if(!api)return;
+  try{
+    const r=await api.logout();
+    if(r&&r.ok)toast('已退出云端账户','info');
+    else toast('退出登录失败：'+((r&&r.error)||'未知错误'),'error');
+  }catch(e){toast('退出登录失败','error');}
+};
+window.cloudSyncNow=function(){cloudSyncNow(false);};
 
 /* ---------- 系统信息 ---------- */
 const sysState={data:null,loading:false,error:''};
@@ -2653,6 +2955,7 @@ async function loadDscanInfo(manual){
       dscanState.data=r.data;
       const gb=r.data&&r.data.drive&&r.data.drive.exists?((r.data.drive.used||0)/1073741824).toFixed(1):'0';
       addLog('[DSCAN] '+L+': '+gb+' GB used','info');
+      cloudSnapshotDisk(r.data,L);
     }else dscanState.error=(r&&r.error)||'检测失败';
   }catch(e){
     if(!alive())return;
@@ -2977,7 +3280,7 @@ async function loadSysInfo(manual){
   if(manual&&!sysState.data)renderSys();
   try{
     const r=await desktopApi.sysScan();
-    if(r&&r.ok){sysState.data=r.data;addLog('[SYS] Hardware info collected','info');}
+    if(r&&r.ok){sysState.data=r.data;addLog('[SYS] Hardware info collected','info');cloudSnapshotSystem(r.data);}
     else sysState.error=(r&&r.error)||'采集失败';
   }catch(e){sysState.error=String((e&&e.message)||e);}
   sysState.loading=false;
@@ -3710,6 +4013,7 @@ function boot(){
   $('logBody').replaceChildren();state.logs.forEach(renderLog);
   addLog('[SYSTEM] Browser APIs initialized','info');
   initUpdate();
+  initCloud();
   collectStatic();collectNavigation();initChart();initBattery();initConnection();
   updateClock();sampleMemory();updateStats();moveIndicator();
   switchView(state.view);
@@ -3822,6 +4126,7 @@ window.openSettings=function(){
   const b=$('setBtn');if(b)b.setAttribute('aria-expanded','true');
   if(typeof updateUninstallInfo==='function')updateUninstallInfo();
   if(typeof refreshUpdateSettings==='function')refreshUpdateSettings();
+  renderCloud();
   addLog('[UI] Settings opened','info');
 };
 window.closeSettings=function(){

@@ -4,9 +4,9 @@ Windows 桌面系统管理与优化工具，基于 Electron 32 构建，支持�
 
 > 软件名称已简化为 **RealSys**；GitHub 仓库与官网地址仍沿用 RealSys-Command-Center。
 
-- 官网：<https://dovies233.github.io/RealSys-Command-Center/>
+- 官网：<https://dovies233.github.io/RealSys/>
 - 最新版本下载：<https://github.com/Dovies233/RealSys-Command-Center/releases/latest>
-- 当前版本：2.6.8（Windows x64）
+- 当前版本：2.6.9（Windows x64）
 
 ## 功能
 
@@ -19,6 +19,7 @@ Windows 桌面系统管理与优化工具，基于 Electron 32 构建，支持�
 | 磁盘检测（多盘 / U 盘） | `diskclean.js`、`main.js` | 自动列出本机全部本地固定磁盘与可移动磁盘 / U 盘，插入或拔出磁盘后自动更新列表并切换、检测新磁盘，无需手动刷新；按所选磁盘检测（容量即时显示，文件夹占用最多统计约 20 秒并允许按已读取部分出结果，软件与无用文件独立加载）容量与根目录文件夹 / 大文件排名，读取注册表列出该盘已装软件并启动官方卸载程序一键卸载；自动检索该盘回收站、临时目录、升级暂存、Steam 缓存与长期未改安装包等无用文件，按勾选清理；C 盘同时加载原 C 盘清理分组，一次勾选即可同时清理系统缓存与无用文件；卸载后检查并确认清理残留文件夹 |
 | 游戏中心 / 显卡加速 | `gameboost.js`、`main.js` | 自动识别本机游戏与游戏启动器（Steam / Epic / WeGame / EA app / Ubisoft Connect / Rockstar / 鹰角启动器 / 网易发烧游戏 等），游戏启动器单独成列可直接启动；游戏列表按所属平台分组排列；游戏配置、存档清理与性能方案导出 |
 | 在线更新 | `updater.js`、`preload.js` | 自动检查新版本，用户确认后下载、校验并静默安装 |
+| 云端账户与历史同步 | `cloud.js`、`preload.js`、`app/index.html` | 可选功能：设置 → 云端账户 登录后，把系统日志与检测快照保存到 RealSys 云端（仅本人可见），网页端为 `https://realsys-auth.app.workbuddy.host`；主进程隐藏窗口加载已发布的账户中心页面调用云端 SDK，弹窗在持久化分区内完成登录/查看历史；未登录时不上传任何数据 |
 | 卸载与清除数据 | `main.js`、`build/installer.nsh` | 支持保留或清除用户数据后卸载 |
 
 界面位于 `app/index.html`（由主进程直接加载）。应用图标采用透明圆角边设计（`build/icon.png`，同步到 `site/assets/app-icon.png`），安装器完成后会通知资源管理器刷新图标缓存。
@@ -43,6 +44,7 @@ https://github.com/Dovies233/RealSys-Command-Center/releases/latest/download/
 ```
 app/index.html            程序界面（单页）
 main.js                   主进程入口与 IPC
+cloud.js                  云端账户桥接（隐藏窗口 + 登录/历史弹窗）
 preload.js                预加载脚本
 updater.js                在线更新模块
 startup.js / sysinfo.js / diskclean.js / tuneup.js / gameboost.js

@@ -1,6 +1,6 @@
 {
   "name": "realsys",
-  "version": "2.6.8",
+  "version": "2.6.9",
   "description": "RealSys - local system info, startup manager and optimizer",
   "main": "main.js",
   "author": "RealSys",
@@ -30,6 +30,7 @@
     "files": [
       "main.js",
       "preload.js",
+      "cloud.js",
       "startup.js",
       "sysinfo.js",
       "diskclean.js",

@@ -9,6 +9,7 @@ const diskclean = require('./diskclean');
 const tuneup = require('./tuneup');
 const gameboost = require('./gameboost');
 const updater = require('./updater');
+const cloudBridgeModule = require('./cloud');
 
 const APP_NAME = 'RealSys';
 const LEGACY_USER_DIRS = ['RealSys Command Center', 'realsys-command-center'];
@@ -86,6 +87,7 @@ function getStatePath() {
   return statePath;
 }
 let mainWindow = null;
+let cloudBridge = null;
 let forceQuit = false;
 
 function loadState() {
@@ -131,6 +133,12 @@ if (!gotLock) {
     loadTheme();
     registerThemeIpc();
     createWindow();
+    /* 云端账户与历史同步：独立隐藏窗口加载已发布的账户中心页面，登录/查看历史时再弹可见窗口 */
+    cloudBridge = cloudBridgeModule.init({
+      getMainWindow: () => mainWindow,
+      iconPath: path.join(__dirname, 'build', 'icon.png')
+    });
+    cloudBridge.register();
     buildMenu();
     /* 在线更新：读取更新源并清理上次遗留的临时包；检查由界面触发，仅提示不自动下载 */
     updater.init({
@@ -163,7 +171,11 @@ function createWindow() {
     mainWindow.show();
   });
   mainWindow.on('close', saveState);
-  mainWindow.on('closed', () => { mainWindow = null; });
+  mainWindow.on('closed', () => {
+    mainWindow = null;
+    if (cloudBridge) { try { cloudBridge.destroy(); } catch { /* 忽略 */ } }
+    else if (cloudBridgeModule) { /* 尚未初始化 */ }
+  });
   mainWindow.webContents.session.on('will-download', (event, item) => {
     item.setSavePath(path.join(app.getPath('downloads'), item.getFilename() || 'download'));
   });
@@ -675,7 +687,7 @@ function buildMenu() {
             dialog.showMessageBox(mainWindow, {
               type: 'info', title: '关于',
               message: APP_NAME,
-              detail: '本地系统监控、启动项管理与优化工具。\n硬件信息与启动项均在本机读取，启动项开关写入系统 StartupApproved 记录。\n在线更新仅在检查或确认更新时联网，更新包会校验 SHA-256。\n渲染方式：' + (softwareRender ? '软件渲染（上次启动显卡初始化失败，已自动降级）' : '硬件加速') + '\n版本 ' + app.getVersion(),
+              detail: '本地系统监控、启动项管理与优化工具。\n硬件信息与启动项均在本机读取，启动项开关写入系统 StartupApproved 记录。\n在线更新仅在检查或确认更新时联网，更新包会校验 SHA-256。\n云端账户为可选功能：未登录时不上传任何数据；登录后仅把系统日志与检测快照保存到当前账号的云端历史，可随时退出登录。\n渲染方式：' + (softwareRender ? '软件渲染（上次启动显卡初始化失败，已自动降级）' : '硬件加速') + '\n版本 ' + app.getVersion(),
               buttons: ['确定']
             });
           }
@@ -685,7 +697,7 @@ function buildMenu() {
             dialog.showMessageBox(mainWindow, {
               type: 'info', title: '权限说明',
               message: '本程序不会操作系统',
-              detail: '可读取：系统信息（CPU、内存、磁盘、显卡、网络、Windows 版本）、启动项列表、浏览器内存与 WebGL 能力。\n不读取：文件内容、账号密码、浏览记录。\n会写入：仅当你点击启动项开关时，改写 StartupApproved 记录；卸载时按你选择的档位删除程序或本机数据。',
+              detail: '可读取：系统信息（CPU、内存、磁盘、显卡、网络、Windows 版本）、启动项列表、浏览器内存与 WebGL 能力。\n不读取：文件内容、账号密码、浏览记录。\n会写入：仅当你点击启动项开关时，改写 StartupApproved 记录；若你主动登录云端账户，会把系统日志与检测快照保存到该账号的云端历史（仅本人可见，可随时退出登录停止同步）；卸载时按你选择的档位删除程序或本机数据。',
               buttons: ['确定']
             });
           }

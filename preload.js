@@ -88,6 +88,30 @@ contextBridge.exposeInMainWorld('desktop', {
     return () => { try { ipcRenderer.removeListener('update:progress', handler); } catch { /* 忽略 */ } };
   },
 
+  /* ---------- 云端账户与历史同步 ----------
+     getState()          → { ok:true, user:{id,email,phone,name}|null } 或 { ok:false, error, offline? }
+     open('login'|'history') → 在应用内打开账户中心窗口（登录/注册或查看云端历史）
+     logout()            → { ok:true } 或 { ok:false, error }
+     push(records)       → { ok:true, pushed, inserted } 或 { ok:false, error, code? }
+     list(opts)          → { ok:true, records, total } 或 { ok:false, error }
+     remove(id)          → { ok:true } 或 { ok:false, error }
+     onState(cb)         → 返回取消订阅函数，登录/退出后主进程推送最新状态 */
+  cloud: {
+    getState: () => ipcRenderer.invoke('cloud:state'),
+    open: (target) => ipcRenderer.invoke('cloud:open', target === 'history' ? 'history' : 'login'),
+    logout: () => ipcRenderer.invoke('cloud:logout'),
+    push: (records) => ipcRenderer.invoke('cloud:push', records),
+    list: (opts) => ipcRenderer.invoke('cloud:list', opts || {}),
+    remove: (id) => ipcRenderer.invoke('cloud:delete', id),
+    openSite: () => ipcRenderer.invoke('cloud:open-site'),
+    onState: (cb) => {
+      if (typeof cb !== 'function') return () => {};
+      const handler = (_e, state) => { try { cb(state || {}); } catch (err) { /* 忽略 */ } };
+      ipcRenderer.on('cloud:state', handler);
+      return () => { try { ipcRenderer.removeListener('cloud:state', handler); } catch (err) { /* 忽略 */ } };
+    }
+  },
+
   /* ---------- 主题 ---------- */
   setTheme: (theme) => ipcRenderer.send('app:theme', theme)
 });
