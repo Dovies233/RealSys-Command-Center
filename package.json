@@ -1,6 +1,6 @@
 {
   "name": "realsys-command-center",
-  "version": "2.6.3",
+  "version": "2.6.4",
   "description": "RealSys Command Center - local system info, startup manager and optimizer",
   "main": "main.js",
   "author": "RealSys",
