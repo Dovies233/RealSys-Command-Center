@@ -2125,14 +2125,18 @@ function startDriveWatch(){
 }
 function resetDscanDriveState(){
   stopUninstallPoll();
-  dscanState.data=null;dscanState.error='';dscanState.loading=false;cleanState.loading=false;
+  dscanState.seq=(dscanState.seq||0)+1;
+  dscanState.data=null;dscanState.error='';dscanState.loading=false;
   dscanState.apps=null;dscanState.appsLoading=false;dscanState.appsError='';
   dscanState.junk=null;dscanState.junkLoading=false;dscanState.junkError='';
   dscanState.sel.clear();dscanState.collapsed.clear();
+  cleanState.data=null;cleanState.error='';cleanState.loading=false;
   cleanState.sel.clear();cleanState.collapsed.clear();
   dscanState.uninstalling=null;dscanState.pendingUn=null;dscanState.pendingLeft=null;dscanState.cleaning=false;
 }
 function selectDscanDrive(letter,force){
+  if(dscanState.cleaning){toast('正在清理中，请等待清理完成后再切换磁盘','info');return;}
+  if(dscanState.uninstalling){toast('正在等待软件卸载完成，请稍候再切换磁盘','info');return;}
   const L=String(letter||'D').toUpperCase().replace(/[^A-Z]/g,'')||'D';
   if(L===dsLetter()&&dscanState.data&&!force)return;
   const drv=(dscanState.drives||[]).find(d=>d.letter===L+':');
@@ -2201,7 +2205,11 @@ function dscanCard(key,title,icon,rows,kind){
       }
       const size=document.createElement('span');size.className='drow-size';
       size.textContent=fmtB(r.bytes);
-      if(base>0){const em=document.createElement('em');em.textContent=(r.bytes/base*100).toFixed(1)+'% 占 '+dsLabel();size.appendChild(em);}
+      if(base>0||r.partial){
+        const em=document.createElement('em');
+        em.textContent=(base>0?((r.bytes/base*100).toFixed(1)+'% 占 '+dsLabel()):'')+(r.partial?((base>0?' · ':'')+'未完整统计'):'');
+        size.appendChild(em);
+      }
       row.append(rank,main,size);
       list.appendChild(row);
     });
@@ -2566,7 +2574,8 @@ function startUninstallPoll(app){
   },3000);
 }
 async function loadDscanInfo(manual){
-  if(dscanState.loading)return;
+  if(dscanState.loading){if(manual)toast('正在检测中，请稍候','info');return;}
+  if(dscanState.cleaning){if(manual)toast('正在清理中，请等待清理完成后再重新检测','info');return;}
   if(!desktopApi||typeof desktopApi.driveScan!=='function'){
     dscanState.error='当前环境不支持磁盘检测（请在桌面程序中使用）';renderDscan();return;
   }
@@ -2639,35 +2648,39 @@ async function loadDscanInfo(manual){
 }
 async function refreshDscanExtras(){
   const L=dsLetter();
+  const seq=dscanState.seq||0;
   const catchR=(e)=>({ok:false,error:String((e&&e.message)||e)});
+  const alive=()=>dsLetter()===L&&(dscanState.seq||0)===seq;
+  const limited=(p,msg)=>Promise.race([p.catch(catchR),new Promise(res=>setTimeout(()=>res({ok:false,error:msg}),30000))]);
   dscanState.appsLoading=true;dscanState.junkLoading=true;
   let cleanReq=null;
   if(L==='C'){
     cleanState.loading=true;cleanState.error='';
-    cleanReq=(typeof desktopApi.diskScan==='function')?desktopApi.diskScan().catch(catchR):Promise.resolve({ok:false,error:'当前环境不支持读取磁盘缓存'});
+    cleanReq=limited((typeof desktopApi.diskScan==='function')?desktopApi.diskScan().catch(catchR):Promise.resolve({ok:false,error:'当前环境不支持读取磁盘缓存'}),'缓存扫描超时');
   }
   try{
     const [ra,rj,rc]=await Promise.all([
-      typeof desktopApi.driveApps==='function'?desktopApi.driveApps(L).catch(catchR):Promise.resolve({ok:false,error:'当前环境不支持'}),
-      typeof desktopApi.driveJunk==='function'?desktopApi.driveJunk(L).catch(catchR):Promise.resolve({ok:false,error:'当前环境不支持'}),
+      limited(typeof desktopApi.driveApps==='function'?desktopApi.driveApps(L):Promise.resolve({ok:false,error:'当前环境不支持'}),'检索已安装软件超时'),
+      limited(typeof desktopApi.driveJunk==='function'?desktopApi.driveJunk(L):Promise.resolve({ok:false,error:'当前环境不支持'}),'检索无用文件超时'),
       cleanReq||Promise.resolve(null)
     ]);
+    if(!alive())return;
     if(rc!==null){
       if(rc&&rc.ok){cleanState.data=rc.data;cleanState.error='';}
       else cleanState.error=(rc&&rc.error)||'缓存扫描失败';
       cleanState.loading=false;
       pruneCleanSelection();
     }
-    if(dsLetter()!==L)return;
     if(ra&&ra.ok){dscanState.apps=(ra.data&&ra.data.apps)||[];dscanState.appsError='';}
     else dscanState.appsError=(ra&&ra.error)||'检索已安装软件失败';
     if(rj&&rj.ok){dscanState.junk=rj.data;dscanState.junkError='';}
     else dscanState.junkError=(rj&&rj.error)||'检索无用文件失败';
   }catch(e){
+    if(!alive())return;
     if(L==='C')cleanState.loading=false;
-    if(dsLetter()!==L)return;
     dscanState.appsError=String((e&&e.message)||e);dscanState.junkError=String((e&&e.message)||e);
   }
+  if(!alive())return;
   dscanState.appsLoading=false;dscanState.junkLoading=false;
   pruneDscanSelection();
   renderDscan();

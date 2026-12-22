@@ -4,7 +4,7 @@ Windows 桌面系统管理与优化工具，基于 Electron 32 构建，支持�
 
 - 官网：<https://dovies233.github.io/RealSys-Command-Center/>
 - 最新版本下载：<https://github.com/Dovies233/RealSys-Command-Center/releases/latest>
-- 当前版本：2.6.4（Windows x64）
+- 当前版本：2.6.5（Windows x64）
 
 ## 功能
 
@@ -19,7 +19,7 @@ Windows 桌面系统管理与优化工具，基于 Electron 32 构建，支持�
 | 在线更新 | `updater.js`、`preload.js` | 自动检查新版本，用户确认后下载、校验并静默安装 |
 | 卸载与清除数据 | `main.js`、`build/installer.nsh` | 支持保留或清除用户数据后卸载 |
 
-界面位于 `app/index.html`（由主进程直接加载）。应用图标采用透明圆角边设计（`build/icon.png`，同步到 `site/assets/app-icon.png`）。
+界面位于 `app/index.html`（由主进程直接加载）。应用图标采用透明圆角边设计（`build/icon.png`，同步到 `site/assets/app-icon.png`），安装器完成后会通知资源管理器刷新图标缓存。
 
 ## 在线更新机制
 
