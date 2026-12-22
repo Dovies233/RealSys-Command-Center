@@ -529,6 +529,10 @@ body.eco .bar>i,body.eco .bench-bar>i{transition:none!important}
 .game-ico.p-reg{background:linear-gradient(135deg,#5b6474,#2e3440)}
 .game-ico.p-nv{background:linear-gradient(135deg,#4c8c2b,#1f5e18)}
 .game-ico.p-other{background:linear-gradient(135deg,#7c5cff,#2ad4ee)}
+.game-ico.p-launcher{background:linear-gradient(135deg,#0f9b8e,#1f6feb)}
+.game-group-title{display:flex;align-items:center;gap:6px;font-size:calc(11px * var(--fs,1));font-weight:600;color:var(--muted);margin:4px 2px 7px;letter-spacing:.02em}
+.game-group-title .cnt{font-weight:500;color:var(--faint);font-family:var(--mono);font-size:calc(10px * var(--fs,1))}
+.game-group-title:not(:first-child){margin-top:13px}
 .game-name{font-size:calc(12px * var(--fs,1));font-weight:600;line-height:1.3}
 .game-sub{font-size:calc(10px * var(--fs,1));color:var(--faint);font-family:var(--mono);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .game-tag{margin-left:auto;flex:none;font-size:calc(10px * var(--fs,1));padding:2px 7px;border-radius:999px;border:1px solid var(--line);color:var(--muted)}
@@ -1330,7 +1334,7 @@ html[data-motion="off"] .nav-btn,html[data-motion="off"] .quick-card,html[data-m
 
     <!-- 游戏中心 -->
     <section id="viewGames" class="view hidden">
-      <div class="panel card banner" style="margin:0"><svg class="icon"><use href="#i-info"/></svg><span>本页自动识别本机已安装的游戏（Steam / Epic / WeGame / 网易 / 库洛 / 注册表 / NVIDIA 记录），不用你手动添加。选中游戏后可像 NVIDIA App 那样逐项设置，保存为<strong>本程序的优化方案</strong>，并可导出清单对照 NVIDIA App 一键套用——不修改 NVIDIA 私有配置库、不联网、不碰游戏文件。</span></div>
+      <div class="panel card banner" style="margin:0"><svg class="icon"><use href="#i-info"/></svg><span>本页自动识别本机已安装的游戏（Steam / Epic / WeGame / 网易 / 库洛 / 注册表 / NVIDIA 记录），以及 Steam、Epic、WeGame 等<strong>游戏启动器</strong>，不用你手动添加。游戏启动器会列在「游戏列表」顶部并可直接启动；游戏可像 NVIDIA App 那样逐项设置，保存为<strong>本程序的优化方案</strong>，并可导出清单对照 NVIDIA App 一键套用——不修改 NVIDIA 私有配置库、不联网、不碰游戏文件。</span></div>
 
       <div class="tune-summary">
         <div class="panel card kpi" style="--accent:var(--indigo)">
@@ -1347,7 +1351,7 @@ html[data-motion="off"] .nav-btn,html[data-motion="off"] .quick-card,html[data-m
         </div>
         <div class="panel card kpi" style="--accent:var(--cyan)">
           <div class="kpi-head"><span>扫描来源</span><svg class="icon"><use href="#i-search"/></svg></div>
-          <div class="kpi-value" id="gmSources">7</div><div class="kpi-sub mono" id="gmSourcesSub">Steam / Epic / WeGame / 网易 / 库洛 / 注册表 / NVIDIA</div><div class="src">只读扫描</div>
+          <div class="kpi-value" id="gmSources">8</div><div class="kpi-sub mono" id="gmSourcesSub">Steam / Epic / WeGame / 网易 / 库洛 / 注册表 / NVIDIA / 启动器</div><div class="src">只读扫描</div>
         </div>
       </div>
 
@@ -1373,7 +1377,7 @@ html[data-motion="off"] .nav-btn,html[data-motion="off"] .quick-card,html[data-m
             <h3 class="panel-title" style="margin:0"><svg class="icon"><use href="#i-bolt"/></svg>逐游戏优化设置</h3>
             <span class="pill" id="gmSelBadge">未选择游戏</span>
           </div>
-          <div id="gameDetail"><div class="empty">从左侧选一款游戏开始设置</div></div>
+          <div id="gameDetail"><div class="empty">从左侧选择游戏开始设置；游戏启动器可直接启动</div></div>
         </div>
       </div>
 
@@ -3143,7 +3147,8 @@ function tuneRestoreCategory(){
 }
 
 /* ---------- 游戏中心 ---------- */
-const gmState={games:[],settings:[],sel:null,values:{},loading:false,filter:'',platform:''};
+const gmState={games:[],launchers:[],settings:[],sel:null,values:{},loading:false,filter:'',platform:''};
+function gmAll(){return (gmState.games||[]).concat(gmState.launchers||[]);}
 /* 按识别来源自动匹配平台图标与检索关键词 */
 const GM_PLATFORMS={
   'Steam':{key:'steam',mark:'S',label:'Steam',kw:'steam 蒸汽'},
@@ -3152,7 +3157,8 @@ const GM_PLATFORMS={
   '网易':{key:'netease',mark:'易',label:'网易',kw:'网易 netease fever 发烧'},
   '库洛':{key:'kuro',mark:'库',label:'库洛',kw:'库洛 kuro'},
   '注册表':{key:'reg',mark:'注',label:'注册表识别',kw:'注册表 registry'},
-  'NVIDIA':{key:'nv',mark:'NV',label:'NVIDIA',kw:'nvidia 英伟达'}
+  'NVIDIA':{key:'nv',mark:'NV',label:'NVIDIA',kw:'nvidia 英伟达'},
+  '游戏启动器':{key:'launcher',mark:'启',label:'游戏启动器',kw:'启动器 启动 launcher 平台'}
 };
 function gamePlatformInfo(source){
   const s=String(source||'').trim();
@@ -3167,9 +3173,9 @@ function gamePlatformInfo(source){
 function syncGmPlatformOptions(){
   const sel=$('gmPlatform');if(!sel)return;
   const map={};
-  gmState.games.forEach(g=>{const p=gamePlatformInfo(g.source);map[p.key]=(map[p.key]||{label:p.label,count:0});map[p.key].count++;});
+  gmAll().forEach(g=>{const p=gamePlatformInfo(g.source);map[p.key]=(map[p.key]||{label:p.label,count:0});map[p.key].count++;});
   const cur=gmState.platform||'';
-  sel.innerHTML='<option value="">全部平台（'+gmState.games.length+'）</option>'+Object.keys(map).map(k=>'<option value="'+esc(k)+'"'+(k===cur?' selected':'')+'>'+esc(map[k].label)+'（'+map[k].count+'）</option>').join('');
+  sel.innerHTML='<option value="">全部平台（'+gmAll().length+'）</option>'+Object.keys(map).map(k=>'<option value="'+esc(k)+'"'+(k===cur?' selected':'')+'>'+esc(map[k].label)+'（'+map[k].count+'）</option>').join('');
   if(cur&&!map[cur]){gmState.platform='';sel.value='';}
 }
 async function loadGames(manual){
@@ -3181,50 +3187,65 @@ async function loadGames(manual){
     const r=await desktopApi.gameScan();
     if(!r||!r.ok)throw new Error((r&&r.error)||'扫描失败');
     gmState.games=r.data.games||[];
+    gmState.launchers=r.data.launchers||[];
     gmState.settings=r.data.settings||[];
     setText('gmTotal',gmState.games.length);
     setText('gmConfigured',gmState.games.filter(g=>g.configured).length);
     setText('gmSettings',gmState.settings.length);
     setText('gmSources',(r.data.sources||[]).length);
     setText('gmSourcesSub',(r.data.sources||[]).join(' / '));
-    setText('gmTotalSub','已识别游戏');
+    setText('gmTotalSub',gmState.launchers.length?('已识别游戏 · '+gmState.launchers.length+' 个启动器'):'已识别游戏');
     syncGmPlatformOptions();
     const hint=$('gmHint');
-    if(hint)hint.textContent='共识别 '+gmState.games.length+' 款游戏（已校验主程序路径真实存在）；来源：'+(r.data.sources||[]).join(' / ')+'。选中游戏后可在右侧设置优化项。';
+    if(hint)hint.textContent='共识别 '+gmState.games.length+' 款游戏'+(gmState.launchers.length?'、'+gmState.launchers.length+' 个游戏启动器':'')+'（已校验程序路径真实存在）；来源：'+(r.data.sources||[]).join(' / ')+'。选中游戏后可在右侧设置优化项，启动器可直接启动。';
     renderGameList();
     if(gmState.sel)await selectGame(gmState.sel,true);
-    if(manual)toast('已识别 '+gmState.games.length+' 款游戏','success');
+    if(manual)toast('已识别 '+gmState.games.length+' 款游戏'+(gmState.launchers.length?'、'+gmState.launchers.length+' 个启动器':''),'success');
   }catch(e){
     const l=$('gameList');if(l)l.innerHTML='<div class="empty">'+esc((e&&e.message)||e)+'</div>';
     if(manual)toast('扫描失败：'+((e&&e.message)||e),'error');
   }finally{gmState.loading=false;}
 }
+function gmRowHtml(g){
+  const p=gamePlatformInfo(g.source);
+  return '<div class="game-row '+(g.id===gmState.sel?'sel':'')+'" onclick="selectGame(\''+g.id+'\')" title="'+esc(p.label)+'">'
+    +(g.icon?'<div class="game-ico has-img" title="'+esc(g.name)+'"><img src="'+esc(g.icon)+'" alt="'+esc(g.name)+'" draggable="false"></div>':'<div class="game-ico plat p-'+esc(p.key)+'" title="'+esc(p.label)+'" aria-label="'+esc(p.label)+'">'+esc(p.mark)+'</div>')
+    +'<div style="min-width:0;flex:1"><div class="game-name">'+esc(g.name)+'</div>'
+    +'<div class="game-sub">'+esc(g.exe?g.exe:g.source)+'</div></div>'
+    +'<span class="game-tag '+(g.configured?'done':'')+'">'+(g.configured?'已设方案':esc(p.label))+'</span></div>';
+}
 function renderGameList(){
   const box=$('gameList');if(!box)return;
   const q=gmState.filter.trim().toLowerCase();
   const pf=gmState.platform||'';
-  const arr=gmState.games.filter(g=>{
+  const match=function(g){
     const p=gamePlatformInfo(g.source);
     if(pf&&p.key!==pf)return false;
     if(!q)return true;
-    return g.name.toLowerCase().includes(q)||String(g.rawName||'').toLowerCase().includes(q)||p.label.toLowerCase().includes(q)||p.kw.toLowerCase().includes(q);
-  });
-  box.innerHTML=arr.map(function(g){
-    const p=gamePlatformInfo(g.source);
-    return '<div class="game-row '+(g.id===gmState.sel?'sel':'')+'" onclick="selectGame(\''+g.id+'\')" title="'+esc(p.label)+'">'
-      +(g.icon?'<div class="game-ico has-img" title="'+esc(g.name)+'"><img src="'+esc(g.icon)+'" alt="'+esc(g.name)+'" draggable="false"></div>':'<div class="game-ico plat p-'+esc(p.key)+'" title="'+esc(p.label)+'" aria-label="'+esc(p.label)+'">'+esc(p.mark)+'</div>')
-      +'<div style="min-width:0;flex:1"><div class="game-name">'+esc(g.name)+'</div>'
-      +'<div class="game-sub">'+esc(g.exe?g.exe:g.source)+'</div></div>'
-      +'<span class="game-tag '+(g.configured?'done':'')+'">'+(g.configured?'已设方案':esc(p.label))+'</span></div>';
-  }).join('')||'<div class="empty">'+(q||pf?'没有匹配的游戏':'未识别到游戏，可尝试重新扫描')+'</div>';
+    return g.name.toLowerCase().includes(q)||String(g.rawName||'').toLowerCase().includes(q)||p.label.toLowerCase().includes(q)||p.kw.toLowerCase().includes(q)||(g.kind==='launcher'&&('启动器'.includes(q)||'launcher'.includes(q)));
+  };
+  const ls=(gmState.launchers||[]).filter(match);
+  const gs=(gmState.games||[]).filter(match);
+  let html='';
+  if(ls.length)html+='<div class="game-group-title">游戏启动器<span class="cnt">'+ls.length+'</span></div>'+ls.map(gmRowHtml).join('');
+  if(gs.length)html+='<div class="game-group-title">游戏<span class="cnt">'+gs.length+'</span></div>'+gs.map(gmRowHtml).join('');
+  box.innerHTML=html||'<div class="empty">'+(q||pf?'没有匹配的游戏或启动器':'未识别到游戏，可尝试重新扫描')+'</div>';
 }
 async function selectGame(id,silent){
   gmState.sel=id;
-  const g=gmState.games.find(x=>x.id===id);
+  const g=gmAll().find(x=>x.id===id);
   const badge=$('gmSelBadge');if(badge)badge.textContent=g?g.name:'未选择游戏';
   renderGameList();
   const box=$('gameDetail');if(!box)return;
-  if(!g){box.innerHTML='<div class="empty">从左侧选一款游戏开始设置</div>';return;}
+  if(!g){box.innerHTML='<div class="empty">从左侧选择游戏开始设置；游戏启动器可直接启动</div>';return;}
+  if(g.kind==='launcher'){
+    box.innerHTML='<div class="gset-group"><h4><svg class="icon"><use href="#i-play"/></svg>游戏启动器</h4>'
+      +'<div class="gsave-note" style="margin-bottom:8px">「'+esc(g.name)+'」是游戏启动器，不是具体游戏，因此不提供逐游戏优化方案；可直接在这里启动它，再管理或进入其下的游戏。</div>'
+      +'<div class="gsave-files"><div class="gsave-file" title="'+esc(g.exe)+'">'+esc(g.exe)+'</div></div></div>'
+      +'<div class="gdetail-actions"><button class="btn primary" onclick="openSelectedGame()"><svg class="icon"><use href="#i-play"/></svg>启动'+esc(g.name)+'</button></div>'
+      +'<div class="hint" style="margin-top:10px">点击按钮会像双击桌面快捷方式一样启动该启动器，不会修改任何启动器配置。</div>';
+    return;
+  }
   try{
     const r=await desktopApi.gameProfile(id);
     gmState.values=(r&&r.data&&r.data.values)||{};
@@ -3335,7 +3356,7 @@ async function exportGamePlan(){
   }catch(e){toast('导出失败：'+((e&&e.message)||e),'error');}
 }
 async function openSelectedGame(){
-  const g=gmState.games.find(x=>x.id===gmState.sel);
+  const g=gmAll().find(x=>x.id===gmState.sel);
   if(!g||!g.exe)return;
   try{
     const r=await desktopApi.gameOpenExe(g.exe);
@@ -3369,13 +3390,13 @@ function switchView(view){
     if(!sysState.data&&!sysState.loading)loadSysInfo();
     if(!cleanState.data&&!cleanState.loading)loadCleanInfo();
     if(!tuneState.items.length&&!tuneState.loading)loadTuneInfo();
-    if(!gmState.games.length&&!gmState.loading)loadGames();
+    if(!gmState.games.length&&!gmState.launchers.length&&!gmState.loading)loadGames();
   }
   else if(view==='sys'){if(!sysState.data&&!sysState.loading)loadSysInfo();}
   else if(view==='services'){moveTabIndicator();updateStatBars();}
   else if(view==='optimize'){updateStorageInfo();updateGCInfo();updateEcoUI();updateUninstallInfo();updateOptSummary();if(!optSaveState.loaded&&!optSaveState.loading)loadOptCloudSaves();}
   else if(view==='tuneup'){if(!tuneState.items.length&&!tuneState.loading)loadTuneInfo();}
-  else if(view==='games'){if(!gmState.games.length&&!gmState.loading)loadGames();}
+  else if(view==='games'){if(!gmState.games.length&&!gmState.launchers.length&&!gmState.loading)loadGames();}
   else if(view==='gpu'){setTimeout(ensureGpuContext,0);}
   else if(view==='dscan'){
     const want=dscanState.pendingLetter;

@@ -421,7 +421,7 @@ async function registryGames() {
     '[Console]::OutputEncoding=[Text.Encoding]::UTF8',
     '$ErrorActionPreference="SilentlyContinue"',
     '$p=@("HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*","HKLM:\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*","HKCU:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*")',
-    '$kw="游戏|Game|Steam|Epic|Riot|Warframe|Diablo|Call of Duty|Grand Theft|VALORANT|League of Legends|Wuthering|鸣潮|无畏|英雄联盟|Genshin|Honkai|Zenless|战双|明日|三角洲|七日世界|WeGame|Tencent|Kuro|库洛|弧光|异人|网易发烧|地下城|穿越火线|永劫|逆水寒"',
+    '$kw="游戏|Game|Steam|Epic|Riot|Warframe|Diablo|Call of Duty|Grand Theft|VALORANT|League of Legends|Wuthering|鸣潮|无畏|英雄联盟|Genshin|Honkai|Zenless|战双|明日|三角洲|七日世界|WeGame|Tencent|Kuro|库洛|弧光|异人|网易发烧|地下城|穿越火线|永劫|逆水寒|EA app|EA Desktop|Ubisoft Connect|Rockstar Games Launcher|Battle\\.net|GOG Galaxy|鹰角启动器|米哈游启动器|HoYoPlay|网易发烧游戏|完美世界竞技平台|5E对战平台"',
     '$o=@()',
     'foreach($x in $p){',
     ' foreach($u in (Get-ItemProperty $x)){',
@@ -441,7 +441,102 @@ async function registryGames() {
   } catch { return []; }
 }
 
-const NON_GAME = /^(WeGame|Steam|Steam Client|Epic Games Launcher|EA app|Ubisoft Connect|Rockstar Games Launcher.*|REDlauncher|网易发烧游戏|网易邮箱大师|网易云音乐|鹰角启动器|小黑盒|Wallpaper Engine.*|wallpaper_engine|.*Launcher.*|英特尔|Intel|NVIDIA.*)$/i;
+const NON_GAME = /^(WeGame|Steam|Steam Client|Epic Games Launcher|EA app|Ubisoft Connect|Rockstar Games Launcher.*|REDlauncher|网易发烧游戏|网易邮箱大师|网易云音乐|鹰角启动器|小黑盒|Battle\.?net|战网|GOG Galaxy|米哈游启动器|HoYoPlay|库洛启动器|完美世界竞技平台|5E对战平台|Wallpaper Engine.*|wallpaper_engine|.*Launcher.*|英特尔|Intel|NVIDIA.*)$/i;
+
+/* ---------- 游戏启动器识别（只读，校验 exe 真实存在） ----------
+   覆盖常见平台启动器；每个启动器只保留一条，优先取注册表卸载项给出的真实程序。 */
+function expandEnvPath(p) {
+  return String(p || '').replace(/%([^%]+)%/g, (m, k) => {
+    if (process.env[k] != null) return process.env[k];
+    const hit = Object.keys(process.env).find((x) => x.toLowerCase() === k.toLowerCase());
+    return hit ? process.env[hit] : m;
+  });
+}
+const LAUNCHER_RULES = [
+  { key: 'steam', name: 'Steam', match: /^Steam(\s+Client)?$/i, exes: ['steam.exe'],
+    paths: ['%ProgramFiles(x86)%\\Steam\\steam.exe', '%ProgramFiles%\\Steam\\steam.exe', '%SystemDrive%\\Steam\\steam.exe'],
+    drivePaths: ['Steam\\steam.exe'] },
+  { key: 'epic', name: 'Epic Games 启动器', match: /^Epic Games Launcher$/i, exes: ['EpicGamesLauncher.exe'],
+    paths: ['%LOCALAPPDATA%\\Epic Games\\Launcher\\EpicGamesLauncher.exe', '%ProgramFiles(x86)%\\Epic Games\\Launcher\\Portal\\Binaries\\Win32\\EpicGamesLauncher.exe', '%ProgramFiles%\\Epic Games\\Launcher\\Portal\\Binaries\\Win32\\EpicGamesLauncher.exe'],
+    drivePaths: ['Epic Games\\Launcher\\Portal\\Binaries\\Win32\\EpicGamesLauncher.exe', 'Epic Games Launcher\\Portal\\Binaries\\Win32\\EpicGamesLauncher.exe'] },
+  { key: 'wegame', name: 'WeGame', match: /^WeGame$/i, exes: ['wegame.exe'],
+    paths: ['%ProgramFiles%\\Tencent\\WeGame\\wegame.exe', '%ProgramFiles(x86)%\\Tencent\\WeGame\\wegame.exe', '%ProgramFiles%\\WeGame\\wegame.exe', '%ProgramFiles(x86)%\\WeGame\\wegame.exe'],
+    drivePaths: ['Program Files\\WeGame\\wegame.exe', 'Program Files (x86)\\Tencent\\WeGame\\wegame.exe', 'Program Files\\Tencent\\WeGame\\wegame.exe', 'WeGame\\wegame.exe', 'Program Files (x86)\\WeGame\\wegame.exe'] },
+  { key: 'ea', name: 'EA app', match: /^EA app$|^EA Desktop$/i, exes: ['EAapp.exe', 'EADesktop.exe'],
+    paths: ['%ProgramFiles%\\Electronic Arts\\EA Desktop\\EA Desktop\\EAapp.exe', '%ProgramFiles%\\Electronic Arts\\EA Desktop\\EA Desktop\\EADesktop.exe', '%ProgramFiles(x86)%\\Electronic Arts\\EA Desktop\\EA Desktop\\EAapp.exe', '%ProgramFiles(x86)%\\Electronic Arts\\EA Desktop\\EA Desktop\\EADesktop.exe'],
+    drivePaths: ['Program Files\\Electronic Arts\\EA Desktop\\EA Desktop\\EAapp.exe', 'Program Files\\Electronic Arts\\EA Desktop\\EA Desktop\\EADesktop.exe'] },
+  { key: 'ubisoft', name: 'Ubisoft Connect', match: /^Ubisoft Connect$/i, exes: ['UbisoftConnect.exe', 'upc.exe'],
+    paths: ['%ProgramFiles(x86)%\\Ubisoft\\Ubisoft Game Launcher\\UbisoftConnect.exe', '%ProgramFiles%\\Ubisoft\\Ubisoft Game Launcher\\UbisoftConnect.exe'] },
+  { key: 'rockstar', name: 'Rockstar Games Launcher', match: /^Rockstar Games Launcher$/i, exes: ['Launcher.exe'],
+    paths: ['%ProgramFiles%\\Rockstar Games\\Launcher\\Launcher.exe', '%ProgramFiles(x86)%\\Rockstar Games\\Launcher\\Launcher.exe'],
+    drivePaths: ['Rockstar Games\\Launcher\\Launcher.exe'] },
+  { key: 'battlenet', name: '战网', match: /^Battle\.net$|^战网$/i, exes: ['Battle.net.exe'],
+    paths: ['%ProgramFiles(x86)%\\Battle.net\\Battle.net.exe', '%ProgramFiles%\\Battle.net\\Battle.net.exe'] },
+  { key: 'gog', name: 'GOG Galaxy', match: /^GOG Galaxy$/i, exes: ['GalaxyClient.exe'],
+    paths: ['%ProgramFiles(x86)%\\GOG Galaxy\\GalaxyClient.exe', '%ProgramFiles%\\GOG Galaxy\\GalaxyClient.exe'] },
+  { key: 'hoyoplay', name: '米哈游启动器', match: /HoYoPlay|米哈游启动器|miHoYo Launcher/i, exes: ['HoYoPlay.exe', 'launcher.exe'],
+    paths: ['%ProgramFiles%\\HoYoPlay\\HoYoPlay.exe', '%ProgramFiles(x86)%\\HoYoPlay\\HoYoPlay.exe', '%ProgramFiles%\\miHoYo Launcher\\launcher.exe'] },
+  { key: 'hypergryph', name: '鹰角启动器', match: /鹰角启动器|Hypergryph Launcher/i, exes: ['Launcher.exe'],
+    paths: ['%ProgramFiles%\\Hypergryph Launcher\\Launcher.exe'],
+    drivePaths: ['鹰角启动器\\Hypergryph Launcher\\Launcher.exe', 'Hypergryph Launcher\\Launcher.exe'] },
+  { key: 'kuro', name: '库洛启动器', match: /库洛启动器|Kuro Games Launcher|KuroLauncher/i, exes: ['KuroGamesLauncher.exe', 'Launcher.exe'],
+    paths: ['%ProgramFiles%\\Kuro Games\\KuroGamesLauncher\\KuroGamesLauncher.exe'],
+    drivePaths: ['Kuro Games\\KuroGamesLauncher\\KuroGamesLauncher.exe', '库洛启动器\\Launcher.exe'] },
+  { key: 'netease', name: '网易发烧游戏', match: /^网易发烧游戏$|Fever Games/i, exes: ['FeverGamesLauncher.exe'],
+    paths: ['%ProgramFiles%\\FeverGames\\FeverGamesLauncher.exe', '%ProgramFiles(x86)%\\FeverGames\\FeverGamesLauncher.exe'],
+    drivePaths: ['FeverApps\\网易启动器\\FeverGames\\FeverGamesLauncher.exe'] },
+  { key: 'pwa', name: '完美世界竞技平台', match: /完美世界竞技平台|Perfect World Arena/i, exes: ['PerfectWorldArena.exe', 'pwa.exe'],
+    paths: ['%ProgramFiles%\\Perfect World Arena\\PerfectWorldArena.exe', '%ProgramFiles(x86)%\\Perfect World Arena\\PerfectWorldArena.exe'],
+    drivePaths: ['Perfect World Arena\\PerfectWorldArena.exe'] },
+  { key: '5e', name: '5E对战平台', match: /^5E对战平台$|^5EPlay$/i, exes: ['5EPlay.exe', '5E.exe'],
+    paths: ['%ProgramFiles%\\5EPlay\\5EPlay.exe', '%ProgramFiles(x86)%\\5EPlay\\5EPlay.exe'],
+    drivePaths: ['5EPlay\\5EPlay.exe'] }
+];
+function launcherCandidates(rule, regs) {
+  const out = [];
+  const seen = new Set();
+  const add = (p) => {
+    if (!p) return;
+    const s = String(p).trim().replace(/,\s*-?\d+$/, '').trim().replace(/^"|"$/g, '');
+    if (!/\.exe$/i.test(s)) return;
+    if (/^[a-z]:[\\/]/i.test(s) === false && s.indexOf('%') < 0) return;
+    const rp = realPath(expandEnvPath(s));
+    if (!rp) return;
+    const k = rp.toLowerCase();
+    if (seen.has(k)) return;
+    seen.add(k);
+    out.push(rp);
+  };
+  for (const e of regs || []) {
+    if (!e || !rule.match.test(String(e.name || '').trim())) continue;
+    const icon = String(e.exe || '').replace(/,\s*-?\d+$/, '').trim().replace(/^"|"$/g, '');
+    if (/\.exe$/i.test(icon) && !/(uninst|卸载|setup|install|crash|report|updater|update)/i.test(path.basename(icon))) add(icon);
+    const dirs = [];
+    if (e.dir && isDir(e.dir)) dirs.push(e.dir);
+    if (icon && /\.exe$/i.test(icon)) dirs.push(path.dirname(icon));
+    for (const d of dirs) for (const n of rule.exes || []) add(path.join(d, n));
+  }
+  for (const p of rule.paths || []) add(p);
+  for (const drv of fixedDrives()) for (const rel of rule.drivePaths || []) add(path.join(drv, rel));
+  return out;
+}
+function launchers(regs) {
+  const out = [];
+  const seen = new Set();
+  for (const rule of LAUNCHER_RULES) {
+    const exe = launcherCandidates(rule, regs)[0] || '';
+    if (!exe) continue;
+    const k = exe.toLowerCase();
+    if (seen.has(k)) continue;
+    seen.add(k);
+    out.push({
+      id: 'ln_' + rule.key, name: rule.name, rawName: rule.name, exe,
+      dir: realPath(path.dirname(exe)) || path.dirname(exe),
+      source: '游戏启动器', kind: 'launcher', appid: '', configured: false, icon: ''
+    });
+  }
+  return out;
+}
 function cleanUninstExe(s) {
   const t = String(s || '').trim();
   const m = t.match(/^"([^"]+\.exe)"/i) || t.match(/^(.+?\.exe)/i);
@@ -618,7 +713,8 @@ let lastScanAt = 0;
 
 async function scan(force) {
   if (!force && lastScan && Date.now() - lastScanAt < 10000) return lastScan;
-  const regs = (await registryGames()).map(resolveRegistry).filter(Boolean);
+  const regAll = await registryGames();
+  const regs = regAll.map(resolveRegistry).filter(Boolean);
   const raw = [].concat(steamGames(), epicGames(), wegameGames(), feverGames(), kuroGames(), nvidiaGames(), regs);
   // 先按来源可信度排序，再去重合并，保证同一游戏保留最权威来源与真实 exe
   const normalized = [];
@@ -665,9 +761,11 @@ async function scan(force) {
   const cfg = readCfg();
   games.forEach((g) => { g.configured = Object.prototype.hasOwnProperty.call(cfg, g.id); });
   await attachGameIcons(games);
+  const launcherList = launchers(regAll);
+  await attachGameIcons(launcherList);
   lastScan = {
     ok: true,
-    data: { games, settings: SETTINGS, sources: ['Steam', 'Epic', 'WeGame', '网易', '库洛', '注册表', 'NVIDIA'], configured: Object.keys(cfg).length }
+    data: { games, launchers: launcherList, settings: SETTINGS, sources: ['Steam', 'Epic', 'WeGame', '网易', '库洛', '注册表', 'NVIDIA', '启动器'], configured: Object.keys(cfg).length }
   };
   lastScanAt = Date.now();
   return lastScan;
