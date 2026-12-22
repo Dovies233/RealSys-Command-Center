@@ -2427,21 +2427,24 @@ function renderDscan(){
   const badge=$('dsBadge');
   const drv=d&&d.drive;
   const L=dsLetter(),lbl=dsLabel();
+  const row=(dscanState.drives||[]).find(x=>x.letter===L+':');
+  const drvLive=(drv&&drv.exists)?drv:((!d&&row&&row.total>0)?row:null);
   if($('dsTotalLabel'))setText('dsTotalLabel',lbl+'总量');
   if($('dsTotalSrc'))setText('dsTotalSrc','Win32_LogicalDisk '+L+':');
   if($('dsActiveTitle'))setText('dsActiveTitle',(dscanState.drives&&dscanState.drives.length)?(lbl+'占用检测'):'磁盘占用检测');
-  if(drv&&drv.exists){
-    const pct=drv.total?Math.min(100,drv.used/drv.total*100):0;
-    setText('dsTotal',fmtSize(drv.total));
-    setText('dsTotalSub',(drv.letter||(L+':'))+(dsLetterKind()==='fixed'?' 本地固定磁盘':' 可移动磁盘 / U 盘'));
-    setText('dsUsed',fmtSize(drv.used));
+  if(drvLive){
+    const pct=drvLive.total?Math.min(100,drvLive.used/drvLive.total*100):0;
+    const live=!!(drv&&drv.exists);
+    setText('dsTotal',fmtSize(drvLive.total));
+    setText('dsTotalSub',(drvLive.letter||(L+':'))+(dsLetterKind()==='fixed'?' 本地固定磁盘':' 可移动磁盘 / U 盘')+(live?'':' · 容量已读取'));
+    setText('dsUsed',fmtSize(drvLive.used));
     setText('dsUsedSub',pct.toFixed(1)+'% 已用');
     setWidth('dsUsedBar',pct);
-    setText('dsFree',fmtSize(drv.free));
-    setText('dsFreeSub','检测时剩余');
-    setText('dsFs',drv.fs||'--');
-    setText('dsFsSub',drv.label?('卷标：'+drv.label):'无卷标');
-    if(badge)badge.textContent=d.scannedAt?('检测于 '+new Date(d.scannedAt).toLocaleTimeString('zh-CN',{hour12:false})):'已检测';
+    setText('dsFree',fmtSize(drvLive.free));
+    setText('dsFreeSub',live?'检测时剩余':'当前可用');
+    setText('dsFs',drvLive.fs||'--');
+    setText('dsFsSub',drvLive.label?('卷标：'+drvLive.label):'无卷标');
+    if(badge)badge.textContent=(live&&d.scannedAt)?('检测于 '+new Date(d.scannedAt).toLocaleTimeString('zh-CN',{hour12:false})):(dscanState.loading?'检测中…':'已检测');
   }else{
     ['dsTotal','dsUsed','dsFree','dsFs'].forEach(id=>setText(id,'--'));
     setText('dsTotalSub',dscanState.loading?'检测中…':(dscanState.drives&&dscanState.drives.length?('未检测到 '+lbl):'尚未选择磁盘'));
@@ -2470,7 +2473,7 @@ function renderDscan(){
   }
   if(!d){
     box.replaceChildren();
-    setText('dsHint',dscanState.loading?('正在检测 '+lbl+'…首次扫描需要遍历该盘文件并检索已装软件 / 无用文件'+(L==='C'?'、系统缓存与残留':'')+'，请稍候。'):('尚未检测 '+lbl+'，点击「重新检测」开始。'));
+    setText('dsHint',dscanState.loading?('正在检测 '+lbl+'…容量已读取；正在统计文件夹占用（最多约 20 秒，超时按已读取部分显示），并同时检索已装软件与无用文件，请稍候。'):('尚未检测 '+lbl+'，点击「重新检测」开始。'));
     syncDscanFoldBtn();updateDscanCleanBtn();
     return;
   }
@@ -2500,10 +2503,11 @@ function renderDscan(){
   const junkItems=dsJunkItems().filter(x=>x.cat==='junk'&&!x.protected);
   const junkBytes=junkItems.reduce((s,x)=>s+(x.bytes||0),0);
   let tail='';
-  if(!dscanState.appsError)tail+='；已安装软件 '+appsCount+' 款';
-  if(!dscanState.junkError)tail+='、无用文件 '+junkItems.length+' 项（约 '+fmtB(junkBytes)+'）';
+  if(!dscanState.appsError&&!(dscanState.appsLoading&&!dscanState.apps))tail+='；已安装软件 '+appsCount+' 款';
+  if(!dscanState.junkError&&!(dscanState.junkLoading&&!dscanState.junk))tail+='、无用文件 '+junkItems.length+' 项（约 '+fmtB(junkBytes)+'）';
   if(L==='C'&&cleanState.data&&!cleanState.error)tail+='、系统缓存与残留可清理 '+fmtB(cleanState.data.cleanable)+'（'+(cleanState.data.groups||[]).filter(g=>g.cleanable>0).length+' 类）';
-  setText('dsHint','检测完成：'+lbl+'共 '+fmtSize(drv.total)+'，已用 '+fmtSize(drv.used)+'，可用 '+fmtSize(drv.free)+'；根目录有 '+(d.folderCount||0)+' 个文件夹、'+(d.fileCount||0)+' 个文件'+tail+'。点击分组标题可收起 / 展开。');
+  const partialNote=d.partial?('；部分文件夹在 '+Math.round((d.scanBudgetMs||20000)/1000)+' 秒统计时限内未完成，已按已读取部分显示'+((d.skippedFolders||0)>0?('（'+d.skippedFolders+' 个文件夹未展开统计）'):'')+'，可点「重新检测」重试'):'';
+  setText('dsHint','检测完成：'+lbl+'共 '+fmtSize(drv.total)+'，已用 '+fmtSize(drv.used)+'，可用 '+fmtSize(drv.free)+'；根目录有 '+(d.folderCount||0)+' 个文件夹、'+(d.fileCount||0)+' 个文件'+tail+partialNote+'。点击分组标题可收起 / 展开。');
   syncDscanFoldBtn();
   updateDscanCleanBtn();
 }
@@ -2569,6 +2573,8 @@ async function loadDscanInfo(manual){
   const L=dsLetter(),lbl=dsLabel();
   const seq=(dscanState.seq||0)+1;dscanState.seq=seq;
   const catchR=(e)=>({ok:false,error:String((e&&e.message)||e)});
+  const alive=()=>seq===dscanState.seq&&dsLetter()===L;
+  const paint=()=>{if(alive())renderDscan();};
   dscanState.loading=true;dscanState.error='';dscanState.appsError='';dscanState.junkError='';
   dscanState.appsLoading=true;dscanState.junkLoading=true;
   let cleanReq=null;
@@ -2578,37 +2584,53 @@ async function loadDscanInfo(manual){
   }
   renderDscan();
   if(manual)toast('正在检测 '+lbl+'…','info');
-  try{
-    const [r,ra,rj,rc]=await Promise.all([
-      desktopApi.driveScan(L).catch(catchR),
-      typeof desktopApi.driveApps==='function'?desktopApi.driveApps(L).catch(catchR):Promise.resolve({ok:false,error:'当前环境不支持'}),
-      typeof desktopApi.driveJunk==='function'?desktopApi.driveJunk(L).catch(catchR):Promise.resolve({ok:false,error:'当前环境不支持'}),
-      cleanReq||Promise.resolve(null)
-    ]);
-    if(rc!==null&&seq===dscanState.seq){
+
+  /* 已安装软件与无用文件独立加载：主扫描完成即可先展示磁盘数据，不被它们拖住 */
+  const appsReq=(typeof desktopApi.driveApps==='function')?desktopApi.driveApps(L).catch(catchR):Promise.resolve({ok:false,error:'当前环境不支持'});
+  Promise.race([appsReq,new Promise(res=>setTimeout(()=>res({ok:false,error:'检索已安装软件超时'}),30000))]).then(ra=>{
+    if(!alive())return;
+    dscanState.appsLoading=false;
+    if(ra&&ra.ok){dscanState.apps=(ra.data&&ra.data.apps)||[];dscanState.appsError='';}
+    else dscanState.appsError=(ra&&ra.error)||'检索已安装软件失败';
+    paint();
+  });
+  const junkReq=(typeof desktopApi.driveJunk==='function')?desktopApi.driveJunk(L).catch(catchR):Promise.resolve({ok:false,error:'当前环境不支持'});
+  Promise.race([junkReq,new Promise(res=>setTimeout(()=>res({ok:false,error:'检索无用文件超时'}),30000))]).then(rj=>{
+    if(!alive())return;
+    dscanState.junkLoading=false;
+    if(rj&&rj.ok){dscanState.junk=rj.data;dscanState.junkError='';}
+    else dscanState.junkError=(rj&&rj.error)||'检索无用文件失败';
+    pruneDscanSelection();
+    paint();
+  });
+  if(cleanReq){
+    Promise.race([cleanReq,new Promise(res=>setTimeout(()=>res({ok:false,error:'缓存扫描超时'}),30000))]).then(rc=>{
+      if(!alive())return;
+      cleanState.loading=false;
       if(rc&&rc.ok){
         cleanState.data=rc.data;
         addLog('[CLEAN] Cache scan: '+(((rc.data&&rc.data.cleanable)||0)/1048576).toFixed(1)+' MB','info');
       }else cleanState.error=(rc&&rc.error)||'缓存扫描失败';
-      cleanState.loading=false;
-      pruneCleanSelection();
-    }
-    if(seq!==dscanState.seq||dsLetter()!==L)return;
+      pruneCleanSelection();paint();
+    });
+  }
+
+  try{
+    const r=await Promise.race([
+      desktopApi.driveScan(L).catch(catchR),
+      new Promise(res=>setTimeout(()=>res({ok:false,error:'磁盘扫描超时（45 秒）'}),45000))
+    ]);
+    if(!alive())return;
     if(r&&r.ok){
       dscanState.data=r.data;
       const gb=r.data&&r.data.drive&&r.data.drive.exists?((r.data.drive.used||0)/1073741824).toFixed(1):'0';
       addLog('[DSCAN] '+L+': '+gb+' GB used','info');
     }else dscanState.error=(r&&r.error)||'检测失败';
-    if(ra&&ra.ok)dscanState.apps=(ra.data&&ra.data.apps)||[];
-    else dscanState.appsError=(ra&&ra.error)||'检索已安装软件失败';
-    if(rj&&rj.ok)dscanState.junk=rj.data;
-    else dscanState.junkError=(rj&&rj.error)||'检索无用文件失败';
   }catch(e){
-    if(L==='C'&&seq===dscanState.seq)cleanState.loading=false;
-    if(seq!==dscanState.seq||dsLetter()!==L)return;
+    if(!alive())return;
     dscanState.error=String((e&&e.message)||e);
   }
-  dscanState.loading=false;dscanState.appsLoading=false;dscanState.junkLoading=false;
+  dscanState.loading=false;
   pruneDscanSelection();
   syncDscanDriveFromData();
   renderDscanDrives();

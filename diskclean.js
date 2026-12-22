@@ -255,6 +255,26 @@ const PS_FUNCS = [
   '    return $sum',
   '  } catch { return -1 }',
   '}',
+  'function Get-SizeLimited([string]$p,[System.Diagnostics.Stopwatch]$sw,[int]$limitMs){',
+  '  try{',
+  '    if(-not (Test-Path -LiteralPath $p)){ return [int64]0 }',
+  '    $it=Get-Item -LiteralPath $p -Force',
+  '    if($it.PSIsContainer -eq $false){ return [int64]$it.Length }',
+  '    [int64]$sum=0',
+  '    $stack=New-Object "System.Collections.Generic.Stack[System.IO.DirectoryInfo]"',
+  '    $stack.Push([System.IO.DirectoryInfo]$p)',
+  '    while($stack.Count -gt 0){',
+  '      if($sw.ElapsedMilliseconds -ge $limitMs){ $script:SizeLimited=$true; break }',
+  '      $d=$stack.Pop()',
+  '      try{ foreach($f in $d.EnumerateFiles()){ try{ $sum+=$f.Length }catch{} } }catch{}',
+  '      try{ foreach($sd in $d.EnumerateDirectories()){',
+  '        if(($sd.Attributes -band [System.IO.FileAttributes]::ReparsePoint)){ continue }',
+  '        $stack.Push($sd)',
+  '      } }catch{}',
+  '    }',
+  '    return $sum',
+  '  } catch { return [int64]0 }',
+  '}',
   'function Get-PatternSize([string]$p,[string]$pat){',
   '  try{',
   '    if(-not (Test-Path -LiteralPath $p)){ return -1 }',
@@ -460,24 +480,31 @@ async function scanDrive(letter) {
     "if(-not $dr){ [pscustomobject]@{exists=$false;letter=($letter+':');reason=('未检测到 ' + $letter + ': 盘')} | ConvertTo-Json -Compress; exit }",
     "if([int]$dr.DriveType -ne 3 -and [int]$dr.DriveType -ne 2){ [pscustomobject]@{exists=$false;letter=($letter+':');reason=($letter + ': 不是本地磁盘或可移动磁盘（类型 ' + $dr.DriveType + '）')} | ConvertTo-Json -Compress; exit }",
     "$root=$letter + ':\\'",
-    "$dirs=@();$files=@()",
+    "$dirs=@();$files=@();$dc=0;$fc=0;$skipped=0",
+    "$script:SizeLimited=$false",
+    "$sw=[System.Diagnostics.Stopwatch]::StartNew();$budget=20000",
     "foreach($c in @(Get-ChildItem -LiteralPath $root -Force -ErrorAction SilentlyContinue)){",
     "  if($c.PSIsContainer){",
-    "    $s=Get-Size $c.FullName",
+    "    $dc++",
+    "    if($script:SizeLimited){ $skipped++; continue }",
+    "    $part=$false",
+    "    $s=Get-SizeLimited $c.FullName $sw $budget",
+    "    if($script:SizeLimited){ $part=$true }",
     "    if($s -lt 0){ $s=0 }",
-    "    $dirs += [pscustomobject]@{name=[string]$c.Name;path=[string]$c.FullName;bytes=[int64]$s}",
+    "    $dirs += [pscustomobject]@{name=[string]$c.Name;path=[string]$c.FullName;bytes=[int64]$s;partial=$part}",
     "  } else {",
+    "    $fc++",
     "    $files += [pscustomobject]@{name=[string]$c.Name;path=[string]$c.FullName;bytes=[int64]$c.Length}",
     "  }",
     "}",
-    "$dc=$dirs.Count;$fc=$files.Count",
     "$dirs=@($dirs | Sort-Object bytes -Descending | Select-Object -First 40)",
     "$files=@($files | Sort-Object bytes -Descending | Select-Object -First 25)",
     "$drv=[pscustomobject]@{exists=$true;letter=($letter+':');label=[string]$dr.VolumeName;fs=[string]$dr.FileSystem;total=[double]$dr.Size;free=[double]$dr.FreeSpace;removable=([int]$dr.DriveType -eq 2)}",
-    "[pscustomobject]@{exists=$true;drive=$drv;folderCount=$dc;fileCount=$fc;folders=$dirs;files=$files} | ConvertTo-Json -Depth 5 -Compress"
+    "$partial=([bool]$script:SizeLimited)",
+    "[pscustomobject]@{exists=$true;drive=$drv;folderCount=$dc;fileCount=$fc;partial=$partial;skippedFolders=$skipped;scanBudgetMs=$budget;folders=$dirs;files=$files} | ConvertTo-Json -Depth 5 -Compress"
   ].join('\r\n');
 
-  const out = await execPS(ps, 240000);
+  const out = await execPS(ps, 45000);
   let raw = {};
   try { raw = JSON.parse(out.trim() || '{}'); } catch { throw new Error(L + ' 盘检测结果解析失败'); }
   if (!raw.exists) {
@@ -486,11 +513,12 @@ async function scanDrive(letter) {
   }
   const d = raw.drive || {};
   const total = num(d.total), free = num(d.free);
-  const mapRow = (r) => ({ name: str(r.name), path: str(r.path), bytes: num(r.bytes) });
+  const mapRow = (r) => ({ name: str(r.name), path: str(r.path), bytes: num(r.bytes), partial: !!r.partial });
   return {
     exists: true, letter: L + ':', scannedAt: Date.now(),
     drive: { exists: true, letter: str(d.letter) || (L + ':'), label: str(d.label), fs: str(d.fs), total, free, used: Math.max(0, total - free), removable: !!d.removable },
     folderCount: num(raw.folderCount), fileCount: num(raw.fileCount),
+    partial: !!raw.partial, skippedFolders: num(raw.skippedFolders), scanBudgetMs: num(raw.scanBudgetMs),
     folders: asArr(raw.folders).map(mapRow).filter((x) => x.name),
     files: asArr(raw.files).map(mapRow).filter((x) => x.name)
   };
@@ -702,10 +730,11 @@ async function scanDriveJunk(letter) {
     "$exists=Test-Path -LiteralPath $root",
     "$adm=([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)",
     "$raw=@()",
+    "$script:JunkSw=[System.Diagnostics.Stopwatch]::StartNew();$script:SizeLimited=$false",
     "function Add-Entry([string]$key,[string]$cat,[string]$label,[string]$path,[string]$mode,[string]$note,[bool]$prot,[bool]$needAdm){",
     "  if([string]::IsNullOrWhiteSpace($path)){ return }",
     "  if(-not (Test-Path -LiteralPath $path)){ return }",
-    "  $s=Get-Size $path; if($s -lt 0){ $s=0 }",
+    "  $s=Get-SizeLimited $path $script:JunkSw 20000; if($s -lt 0){ $s=0 }",
     "  if(($s -le 0) -and ($mode -ne 'driveRecycle') -and ($mode -ne 'protected')){ return }",
     "  $script:raw += [pscustomobject]@{key=$key;cat=$cat;label=$label;path=$path;bytes=[int64]$s;mode=$mode;note=$note;protected=$prot;admin=$needAdm}",
     "}",
@@ -741,7 +770,7 @@ async function scanDriveJunk(letter) {
     "}",
     "[pscustomobject]@{exists=$exists;admin=$adm;items=$raw} | ConvertTo-Json -Depth 4 -Compress"
   ].join('\r\n');
-  const out = await execPS(ps, 120000);
+  const out = await execPS(ps, 40000);
   let raw = {};
   try { raw = JSON.parse(out.trim() || '{}'); } catch { throw new Error('无法读取 ' + L + ' 盘无用文件列表'); }
   const items = asArr(raw.items).map((r) => {
