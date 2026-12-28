@@ -568,6 +568,15 @@ ipcMain.handle('disk:drive-leftover-remove', async (_e, letter, p) => {
   try { return await diskclean.removeDriveLeftover(letter || 'D', p); }
   catch (e) { return { ok: false, error: String((e && e.message) || e) || '删除残留失败' }; }
 });
+/* 回收站总览与清空（按盘清空，不影响其他磁盘） */
+ipcMain.handle('disk:recycle-scan', async () => {
+  try { return { ok: true, data: await diskclean.scanRecycleBins() }; }
+  catch (e) { return { ok: false, error: String((e && e.message) || e) || '读取回收站信息失败' }; }
+});
+ipcMain.handle('disk:recycle-clean', async (_e, letters) => {
+  try { return await diskclean.cleanRecycleBins(Array.isArray(letters) ? letters : []); }
+  catch (e) { return { ok: false, error: String((e && e.message) || e) || '清空回收站失败' }; }
+});
 
 /* ---------- 优化方案（游戏 / 程序 / 系统，白名单 + 备份可回滚） ---------- */
 ipcMain.handle('tuneup:scan', async () => {

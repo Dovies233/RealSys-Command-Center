@@ -1491,7 +1491,7 @@ html[data-motion="off"] .nav-btn,html[data-motion="off"] .quick-card,html[data-m
 
     <!-- 磁盘检测与清理（本地固定磁盘 + U 盘，全部只读检测） -->
     <section id="viewDscan" class="view hidden">
-      <div class="panel card banner" style="margin:0"><svg class="icon"><use href="#i-info"/></svg><span>本页自动识别本机所有<strong>本地固定磁盘</strong>与<strong>可移动磁盘（U 盘）</strong>：显示各盘容量与占用，按盘检索已安装软件与可清理的无用文件；选择 <strong>C 盘</strong> 时还会同时列出原「C 盘清理」的全部<strong>系统缓存、日志、更新残留与卸载残余</strong>分组，可在同一页一次性勾选并清理。软件卸载会启动它自带的官方卸载程序；清理需先勾选再二次确认。<strong>未被勾选的项目不会删除</strong>。</span></div>
+      <div class="panel card banner" style="margin:0"><svg class="icon"><use href="#i-info"/></svg><span>本页自动识别本机所有<strong>本地固定磁盘</strong>与<strong>可移动磁盘（U 盘）</strong>：显示各盘容量与占用，按盘检索已安装软件与可清理的无用文件；页面顶部的<strong>回收站清理</strong>列出各磁盘回收站的占用与文件数，可单独或一次清空。选择 <strong>C 盘</strong> 时还会同时列出原「C 盘清理」的全部<strong>系统缓存、日志、更新残留与卸载残余</strong>分组，可在同一页一次性勾选并清理。软件卸载会启动它自带的官方卸载程序；清理需先勾选再二次确认。<strong>未被勾选的项目不会删除</strong>。</span></div>
 
       <div class="panel card">
         <div class="toolbar">
@@ -1555,7 +1555,7 @@ html[data-motion="off"] .nav-btn,html[data-motion="off"] .quick-card,html[data-m
       <div id="dscanGroups" style="display:grid;gap:12px"></div>
 
       <div class="panel card notice">
-        <b>检测与清理口径：</b>容量来自 Win32_LogicalDisk，列出全部本地固定磁盘（DriveType=3）与可移动磁盘 / U 盘（DriveType=2，以及接口类型为 USB 的磁盘）；文件夹大小按所选磁盘根目录下每个一级文件夹递归统计（跳过符号链接与重解析点，无权限读取的目录按已读取部分累计）。已安装软件来自系统注册表卸载项（InstallLocation 或卸载程序位于所选磁盘）；无用文件仅检查所选磁盘的回收站、&lt;盘符&gt;:\Temp / Tmp、旧系统升级暂存、Steam 着色器 / 下载缓存，以及根目录与下载目录中超过 180 天未修改的安装包 / 压缩包；C 盘还会列出显卡 / 游戏 / 软件缓存、系统日志与转储、更新残留、DirectX 着色器缓存、失效快捷方式等原「C 盘清理」分组，与其他分组共用同一套勾选与「清理选中」按钮。一键卸载调用软件登记的官方卸载程序并等待其完成后自动刷新；卸载后的残留文件夹只在确认后删除。「清空回收站」只针对所选磁盘，不影响其他磁盘。
+        <b>检测与清理口径：</b>容量来自 Win32_LogicalDisk，列出全部本地固定磁盘（DriveType=3）与可移动磁盘 / U 盘（DriveType=2，以及接口类型为 USB 的磁盘）；文件夹大小按所选磁盘根目录下每个一级文件夹递归统计（跳过符号链接与重解析点，无权限读取的目录按已读取部分累计）。已安装软件来自系统注册表卸载项（InstallLocation 或卸载程序位于所选磁盘）；无用文件仅检查所选磁盘的回收站、&lt;盘符&gt;:\Temp / Tmp、旧系统升级暂存、Steam 着色器 / 下载缓存，以及根目录与下载目录中超过 180 天未修改的安装包 / 压缩包；C 盘还会列出显卡 / 游戏 / 软件缓存、系统日志与转储、更新残留、DirectX 着色器缓存、失效快捷方式等原「C 盘清理」分组，与其他分组共用同一套勾选与「清理选中」按钮。一键卸载调用软件登记的官方卸载程序并等待其完成后自动刷新；卸载后的残留文件夹只在确认后删除。「清空回收站」只针对所选磁盘，不影响其他磁盘；页面顶部「回收站清理」卡片同样按盘清空，可单独清空某一磁盘或一次清空全部磁盘的回收站，清空后不可恢复。
       </div>
     </section>
   </main>
@@ -1621,6 +1621,21 @@ html[data-motion="off"] .nav-btn,html[data-motion="off"] .quick-card,html[data-m
       <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:18px">
         <button class="btn" onclick="cancelDscanClean()">取消</button>
         <button class="btn danger" id="dsCleanOk" onclick="confirmDscanClean()"><svg class="icon"><use href="#i-trash"/></svg>确认清理</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 回收站清空确认 -->
+  <div class="modal hidden" id="dsRecycleModal" role="dialog" aria-modal="true" aria-labelledby="dsRecycleTitle">
+    <div class="modal-box panel card">
+      <div class="modal-head">
+        <h3 id="dsRecycleTitle">确认清空回收站</h3>
+        <button class="icon-btn" onclick="cancelRecycleClean()" title="关闭" aria-label="关闭"><svg class="icon"><use href="#i-close"/></svg></button>
+      </div>
+      <div id="dsRecycleText" style="font-size:calc(12px * var(--fs,1));line-height:1.75;color:var(--muted)"></div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:18px">
+        <button class="btn" onclick="cancelRecycleClean()">取消</button>
+        <button class="btn danger" id="dsRecycleOk" onclick="confirmRecycleClean()"><svg class="icon"><use href="#i-trash"/></svg>确认清空</button>
       </div>
     </div>
   </div>
@@ -2273,11 +2288,12 @@ const dscanState={
   data:null,loading:false,error:'',
   apps:null,appsLoading:false,appsError:'',
   junk:null,junkLoading:false,junkError:'',
+  recycle:null,recycleLoading:false,recycleError:'',recycleBusy:false,recyclePending:null,
   sel:new Set(),collapsed:new Set(),leftovers:[],
   uninstalling:null,pollTimer:null,pendingUn:null,pendingLeft:null,
   pendingLetter:'',cleaning:false,watchBusy:false
 };
-const DSCAN_GROUPS=[['apps','i-server'],['junk','i-trash'],['oldfiles','i-download'],['folders','i-server'],['files','i-database']];
+const DSCAN_GROUPS=[['recycle','i-trash'],['apps','i-server'],['junk','i-trash'],['oldfiles','i-download'],['folders','i-server'],['files','i-database']];
 function dsLetter(){return String(dscanState.letter||'D').toUpperCase().replace(/[^A-Z]/g,'')||'D';}
 function dsLetterKind(){return dscanState.letterKind||'fixed';}
 function dsDriveLabel(L){const k=dsLetterKind();return k==='usb'?(L+' 盘（U 盘）'):(k==='removable'?(L+' 盘（可移动磁盘）'):(L+' 盘'));}
@@ -2389,6 +2405,7 @@ async function loadDscanDrives(manual,opts){
       const added=next.filter(d=>!prevSet.has(d.letter));
       const removed=prev.filter(d=>!nextSet.has(d.letter));
       dscanState.drives=next;
+      loadDscanRecycle(false);
       let pick=null;
       const cur=dsLetter()+':';
       const want=quiet?'':String(dscanState.pendingLetter||'').toUpperCase().replace(/[^A-Z]/g,'');
@@ -2608,6 +2625,123 @@ function dscanJunkRow(it){
   }
   return row;
 }
+/* ---------- 回收站清理（页面顶部独立卡片：各磁盘回收站占用、按盘 / 全部清空） ---------- */
+async function loadDscanRecycle(manual){
+  if(dscanState.recycleLoading||dscanState.recycleBusy)return;
+  if(!desktopApi||typeof desktopApi.recycleScan!=='function'){
+    dscanState.recycleError='当前环境不支持读取回收站';dscanState.recycle=null;
+    if(state.view==='dscan')renderDscan();return;
+  }
+  dscanState.recycleLoading=true;dscanState.recycleError='';
+  if(state.view==='dscan')renderDscan();
+  try{
+    const r=await Promise.race([
+      desktopApi.recycleScan(),
+      new Promise(res=>setTimeout(()=>res({ok:false,error:'读取回收站超时'}),25000))
+    ]);
+    if(r&&r.ok&&r.data&&Array.isArray(r.data.items)){dscanState.recycle=r.data.items;dscanState.recycleError='';}
+    else dscanState.recycleError=(r&&r.error)||'读取回收站失败';
+  }catch(e){dscanState.recycleError=String((e&&e.message)||e);}
+  dscanState.recycleLoading=false;
+  if(state.view==='dscan')renderDscan();
+  if(manual)toast(dscanState.recycleError?('读取回收站失败：'+dscanState.recycleError):'回收站信息已刷新',dscanState.recycleError?'error':'success');
+}
+function dscanRecycleCard(){
+  const st=dscanState;
+  const rows=st.recycle||[];
+  const loading=st.recycleLoading&&!rows.length;
+  const totalBytes=rows.reduce((s,x)=>s+(x.exists?(x.bytes||0):0),0);
+  const totalCount=rows.reduce((s,x)=>s+(x.exists?(x.count||0):0),0);
+  const pill=loading?'读取中…':(st.recycleError&&!rows.length?'读取失败':('合计 '+fmtB(totalBytes)+' · '+totalCount+' 个文件'));
+  const shell=dscanFoldShell('recycle','回收站清理','i-trash',pill);
+  const body=shell.body;
+  body.appendChild(dsHintEl('回收站保存着各磁盘中已删除但尚未永久清除的文件。可只清空某一磁盘的回收站，也可一次清空全部；清空后文件不可恢复，也无法通过系统还原。'));
+  if(st.recycleError&&!rows.length){body.appendChild(dsHintEl('读取失败：'+st.recycleError));return shell.card;}
+  if(loading){body.appendChild(dsHintEl('正在读取各磁盘回收站占用与文件数…'));return shell.card;}
+  if(!rows.length){body.appendChild(dsHintEl('未识别到可读取回收站的磁盘。'));return shell.card;}
+  const list=document.createElement('div');list.className='citems';
+  rows.forEach(it=>{
+    const row=document.createElement('div');row.className='drow';
+    const main=document.createElement('div');main.className='drow-main';
+    const dL=String(it.letter||'').replace(':','');
+    const b=document.createElement('b');b.textContent=dL+' 盘回收站';
+    const p=document.createElement('small');
+    p.textContent=it.exists?((it.path||'')+' · '+(it.count||0)+' 个文件'+(it.limited?' · 统计未完成':'')):(dL+' 盘未发现回收站');
+    p.title=p.textContent;main.append(b,p);
+    const size=document.createElement('span');size.className='drow-size';size.textContent=it.exists?fmtB(it.bytes||0):'--';
+    const btn=document.createElement('button');btn.className='mini danger';btn.style.flex='none';
+    const has=it.exists&&(it.count||0)>0;
+    if(!it.exists){btn.textContent='无回收站';btn.disabled=true;}
+    else if(!has){btn.textContent='已清空';btn.disabled=true;}
+    else if(st.recycleBusy){btn.textContent='清空中…';btn.disabled=true;}
+    else{btn.textContent='清空';btn.title='清空 '+it.letter+' 盘回收站（不影响其他磁盘）';btn.onclick=()=>requestRecycleClean(it.letter);}
+    row.append(main,size,btn);
+    list.appendChild(row);
+  });
+  body.appendChild(list);
+  const bar=document.createElement('div');bar.style.cssText='display:flex;gap:8px;justify-content:flex-end;margin-top:10px;align-items:center;flex-wrap:wrap';
+  const refresh=document.createElement('button');refresh.className='mini';
+  refresh.innerHTML='<svg class="icon"><use href="#i-refresh"/></svg>重新读取';
+  refresh.disabled=st.recycleLoading||st.recycleBusy;
+  refresh.onclick=()=>loadDscanRecycle(true);
+  const all=document.createElement('button');all.className='mini danger';all.id='dsRecycleAllBtn';
+  all.innerHTML='<svg class="icon"><use href="#i-trash"/></svg>清空全部回收站（'+fmtB(totalBytes)+'）';
+  all.disabled=st.recycleBusy||!(totalCount>0);
+  all.onclick=()=>requestRecycleClean('');
+  bar.append(refresh,all);body.appendChild(bar);
+  if(st.recycleBusy)body.appendChild(dsHintEl('正在清空回收站，文件较多时可能需要一些时间，请稍候…'));
+  return shell.card;
+}
+function requestRecycleClean(letter){
+  if(dscanState.recycleBusy){toast('正在清空回收站，请稍候','info');return;}
+  const rows=dscanState.recycle||[];
+  const want=String(letter||'').toUpperCase().replace(/[^A-Z]/g,'');
+  const targets=want?rows.filter(x=>x.exists&&(x.count||0)>0&&String(x.letter||'').toUpperCase().replace(/[^A-Z]/g,'')===want):rows.filter(x=>x.exists&&(x.count||0)>0);
+  if(!targets.length){toast('没有可清空的回收站','info');return;}
+  dscanState.recyclePending=targets.map(x=>x.letter);
+  setText('dsRecycleTitle',targets.length===1?('清空 '+String(targets[0].letter||'').replace(':','')+' 盘回收站'):'清空全部回收站');
+  const total=targets.reduce((s,x)=>s+(x.bytes||0),0),cnt=targets.reduce((s,x)=>s+(x.count||0),0);
+  const box=$('dsRecycleText');
+  if(box){
+    box.innerHTML='将永久清空以下回收站：<br>'+targets.map(x=>'· <b>'+esc(String(x.letter||'').replace(':',''))+' 盘回收站</b>（'+(x.count||0)+' 个文件，'+fmtB(x.bytes||0)+'）').join('<br>')
+      +'<br><br>合计 <b>'+cnt+' 个文件</b>，预计释放 <b>'+fmtB(total)+'</b>。清空后这些文件不可恢复，也无法通过系统还原；此处未列出的磁盘不受影响。';
+  }
+  const btn=$('dsRecycleOk');if(btn){btn.disabled=false;btn.innerHTML='<svg class="icon"><use href="#i-trash"/></svg>确认清空';}
+  const m=$('dsRecycleModal');if(m)m.classList.remove('hidden');
+}
+function cancelRecycleClean(){
+  const m=$('dsRecycleModal');if(m)m.classList.add('hidden');
+  dscanState.recyclePending=null;
+}
+async function confirmRecycleClean(){
+  const letters=Array.isArray(dscanState.recyclePending)?dscanState.recyclePending.slice():[];
+  if(!letters.length){cancelRecycleClean();return;}
+  if(dscanState.recycleBusy)return;
+  if(!desktopApi||typeof desktopApi.recycleClean!=='function'){toast('当前环境不支持清空回收站','error');return;}
+  const btn=$('dsRecycleOk');if(btn){btn.disabled=true;btn.textContent='正在清空…';}
+  dscanState.recycleBusy=true;renderDscan();
+  let failedMsg='';
+  try{
+    const r=await desktopApi.recycleClean(letters);
+    if(r&&r.ok){
+      const rows=Array.isArray(r.items)?r.items:[];
+      rows.forEach(x=>{
+        if(x&&x.letter&&x.drive&&x.drive.total>0)applyDriveTotals(x.drive,String(x.letter).replace(/[^A-Za-z]/g,''));
+      });
+      const failed=rows.filter(x=>x&&x.failed).map(x=>x.letter);
+      const freed=r.freed||0;
+      if(failed.length)failedMsg='；'+failed.join('、')+' 清空失败（文件可能被占用或需要管理员权限）';
+      toast('回收站已清空：释放 '+fmtB(freed)+failedMsg,failed.length?'warn':'success');
+    }else{
+      toast('清空回收站失败：'+((r&&r.error)||'未知错误'),'error');
+    }
+  }catch(e){toast('清空回收站失败：'+String((e&&e.message)||e),'error');}
+  cancelRecycleClean();
+  dscanState.recycleBusy=false;
+  if(state.view==='dscan')renderDscan();
+  await loadDscanRecycle(false);
+  refreshDscanExtras();
+}
 function dscanAppsCard(){
   const st=dscanState;
   const lbl=dsLabel();
@@ -2801,7 +2935,7 @@ function renderDscan(){
     return;
   }
   if(!d){
-    box.replaceChildren();
+    box.replaceChildren(dscanRecycleCard());
     setText('dsHint',dscanState.loading?('正在检测 '+lbl+'…容量已读取；正在统计文件夹占用（最多约 20 秒，超时按已读取部分显示），并同时检索已装软件与无用文件，请稍候。'):('尚未检测 '+lbl+'，点击「重新检测」开始。'));
     syncDscanFoldBtn();updateDscanCleanBtn();
     return;
@@ -2818,6 +2952,7 @@ function renderDscan(){
   }
   const folders=d.folders||[],files=d.files||[];
   const nodes=[];
+  nodes.push(dscanRecycleCard());
   if(dsLeftovers().length)nodes.push(dscanLeftoversCard());
   nodes.push(dscanAppsCard());
   if(L==='C')nodes.push(...dscanCleanSection());
@@ -2902,6 +3037,7 @@ async function loadDscanInfo(manual){
   }
   const L=dsLetter(),lbl=dsLabel();
   const seq=(dscanState.seq||0)+1;dscanState.seq=seq;
+  if(!dscanState.recycle&&!dscanState.recycleLoading)loadDscanRecycle(false);
   const catchR=(e)=>({ok:false,error:String((e&&e.message)||e)});
   const alive=()=>seq===dscanState.seq&&dsLetter()===L;
   const paint=()=>{if(alive())renderDscan();};
@@ -3107,6 +3243,7 @@ async function confirmDscanClean(){
     toast('清理完成：释放 '+fmtB(freed)+(notes.length?'；'+notes.join('；'):''),notes.length?'warn':'success');
     if(dsLetter()===L)renderDscan();
     refreshDscanExtras();
+    loadDscanRecycle(false);
   }catch(e){
     cancelDscanClean();
     toast(String((e&&e.message)||e),'error');
@@ -3736,6 +3873,7 @@ function switchView(view){
   else if(view==='games'){if(!gmState.games.length&&!gmState.launchers.length&&!gmState.loading)loadGames();}
   else if(view==='gpu'){setTimeout(ensureGpuContext,0);}
   else if(view==='dscan'){
+    if(!dscanState.recycle&&!dscanState.recycleLoading)loadDscanRecycle(false);
     const want=dscanState.pendingLetter;
     if(!dscanState.drives&&!dscanState.drivesLoading&&!dscanState.drivesError)loadDscanDrives(false);
     else if(dscanState.drives&&dscanState.drives.length){
@@ -4985,6 +5123,10 @@ window.selectDscanJunk=selectDscanJunk;
 window.requestDscanClean=requestDscanClean;
 window.cancelDscanClean=cancelDscanClean;
 window.confirmDscanClean=confirmDscanClean;
+window.loadDscanRecycle=loadDscanRecycle;
+window.requestRecycleClean=requestRecycleClean;
+window.cancelRecycleClean=cancelRecycleClean;
+window.confirmRecycleClean=confirmRecycleClean;
 window.openUninstall=openUninstall;
 window.closeUninstall=closeUninstall;
 window.confirmUninstall=confirmUninstall;
