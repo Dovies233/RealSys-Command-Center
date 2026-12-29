@@ -114,7 +114,8 @@ jobs:
       - name: Collect release files
         run: |
           mkdir -p release-assets
-          find artifacts -type f \( -name '*.exe' -o -name '*.dmg' -o -name '*.zip' -o -name '*.AppImage' -o -name '*.deb' \) -exec cp {} release-assets/ \;
+          # 只上传 CI 负责的 Linux / macOS 平台包；Windows 三个安装包与更新清单由本地发布流程上传并保持哈希一致
+          find artifacts/linux-packages artifacts/macos-packages -type f \( -name '*.dmg' -o -name '*.zip' -o -name '*.AppImage' -o -name '*.deb' \) -exec cp {} release-assets/ \;
           ls -la release-assets
       - name: Create or update GitHub Release
         env:
