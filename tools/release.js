@@ -420,7 +420,16 @@ function pushMainAndTag(v, headSha, token) {
   try { remoteSha = ghJson(['api', 'repos/' + REPO + '/git/ref/heads/main']).object.sha; } catch (e) { remoteSha = ''; }
 
   let sha = headSha;
-  if (remoteSha === headSha) {
+  const localTree0 = git(['rev-parse', 'HEAD^{tree}']).stdout.trim();
+  let remoteTree = '';
+  if (remoteSha) {
+    try { remoteTree = ghJson(['api', 'repos/' + REPO + '/git/commits/' + remoteSha]).tree.sha; } catch { remoteTree = ''; }
+  }
+  if (remoteSha && remoteTree && remoteTree === localTree0) {
+    if (remoteSha === headSha) log('main 已是最新（' + headSha.slice(0, 7) + '）');
+    else log('远端 main 与本地提交内容完全一致（tree ' + remoteTree.slice(0, 7) + '），跳过 main 推送');
+    sha = remoteSha;
+  } else if (remoteSha === headSha) {
     log('main 已是最新（' + headSha.slice(0, 7) + '）');
   } else {
     const r = git(['push', remoteUrl, 'HEAD:main'], { allowFail: true, timeout: 180000 });
@@ -444,11 +453,14 @@ function pushMainAndTag(v, headSha, token) {
   }
 
   // 标签：优先 git push，失败则用 Git Data API 创建 ref
-  let localTag = git(['rev-parse', '-q', '--verify', 'refs/tags/' + tag + '^{commit}'], { allowFail: true });
-  if (!localTag.ok || localTag.stdout.trim() !== sha) {
+  const haveLocalObj = git(['cat-file', '-e', sha + '^{commit}'], { allowFail: true }).ok;
+  const localTag = git(['rev-parse', '-q', '--verify', 'refs/tags/' + tag + '^{commit}'], { allowFail: true });
+  if (haveLocalObj && (!localTag.ok || localTag.stdout.trim() !== sha)) {
     git(['tag', '-f', tag, sha]);
   }
-  const tr = git(['push', remoteUrl, 'refs/tags/' + tag + ':refs/tags/' + tag], { allowFail: true, timeout: 180000 });
+  const tr = haveLocalObj
+    ? git(['push', remoteUrl, 'refs/tags/' + tag + ':refs/tags/' + tag], { allowFail: true, timeout: 180000 })
+    : { ok: false, out: '本地缺少远端提交对象，直接使用 API' };
   if (tr.ok) {
     log('标签 ' + tag + ' 已通过 git 推送');
     return sha;
