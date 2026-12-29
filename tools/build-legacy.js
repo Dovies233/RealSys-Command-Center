@@ -52,7 +52,7 @@ legacyPkg.build.win.target = [{ target: 'nsis', arch: ['ia32'] }];
 legacyPkg.build.nsis.artifactName = 'RealSys-' + pkg.version + '-win7-x86-setup.exe';
 fs.writeFileSync(path.join(stage, 'package.json'), JSON.stringify(legacyPkg, null, 2), 'utf8');
 
-const r = spawnSync(process.execPath, [builderCli, '--win', 'nsis', '--ia32'], {
+const r = spawnSync(process.execPath, [builderCli, '--win', 'nsis', '--ia32', '--publish', 'never'], {
   cwd: stage,
   stdio: 'inherit',
   env: Object.assign({}, process.env, { CSC_IDENTITY_AUTO_DISCOVERY: 'false' })

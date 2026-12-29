@@ -44,7 +44,7 @@ if (target === 'win-arm64') {
   process.exit(1);
 }
 
-const r = spawnSync(process.execPath, [cliPath()].concat(args), {
+const r = spawnSync(process.execPath, [cliPath()].concat(args, ['--publish', 'never']), {
   cwd: root,
   stdio: 'inherit',
   env: Object.assign({}, process.env, { CSC_IDENTITY_AUTO_DISCOVERY: 'false' })
