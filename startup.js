@@ -9,6 +9,7 @@
    开关即改写该二进制值，不删除原启动项，随时可还原。
    ============================================================ */
 const { execFile } = require('child_process');
+const { PS_EXE } = require('./wincompat');
 const path = require('path');
 
 const BS = String.fromCharCode(92);
@@ -233,7 +234,7 @@ function toItem(raw) {
 
 async function scan() {
   cache.clear();
-  const out = await execP('powershell.exe', [
+  const out = await execP(PS_EXE, [
     '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', PS_SCRIPT
   ], 25000);
   let data = null;
@@ -271,7 +272,7 @@ async function setEnabled(id, enabled) {
     "}catch{ 'ERR:' + $_.Exception.Message }"
   ].join('\r\n');
   try {
-    const out = await execP('powershell.exe', [
+    const out = await execP(PS_EXE, [
       '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script
     ], 15000);
     const text = out.trim();

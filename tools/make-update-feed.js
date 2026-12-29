@@ -1,7 +1,9 @@
-/* 生成在线更新清单 dist/latest.json
- * 用法：node tools/make-update-feed.js [--notes "更新说明"] [--notes-file 路径]
- * 需先完成 nsis 打包，存在 dist/RealSys-<version>-setup.exe。
- * 之后把 dist/latest.json 与安装包一起上传到 update-config.json 的 baseUrl 目录即可。
+/* 生成在线更新清单
+ * 用法：node tools/make-update-feed.js [--legacy] [--notes "更新说明"] [--notes-file 路径]
+ *   · 默认：生成 dist/latest.json（64 位 Win10/11 主通道），对应 dist/RealSys-<version>-setup.exe
+ *   · --legacy：生成 dist/latest-win7.json（Win7/8/8.1 与 32 位兼容版通道），
+ *               对应 dist/RealSys-<version>-win7-x86-setup.exe
+ * 需先完成对应 nsis 打包；之后把清单与安装包一起上传到同一个 GitHub Release 即可。
  */
 const fs = require('fs');
 const path = require('path');
@@ -11,7 +13,9 @@ const root = path.resolve(__dirname, '..');
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 const version = pkg.version;
 const distDir = path.join(root, 'dist');
-const file = `RealSys-${version}-setup.exe`;
+const legacy = process.argv.includes('--legacy');
+const outName = legacy ? 'latest-win7.json' : 'latest.json';
+const file = legacy ? `RealSys-${version}-win7-x86-setup.exe` : `RealSys-${version}-setup.exe`;
 const setupPath = path.join(distDir, file);
 
 function arg(name, def) {
@@ -21,7 +25,7 @@ function arg(name, def) {
 }
 
 if (!fs.existsSync(setupPath)) {
-  console.error(`[feed] 找不到安装包：${setupPath}\n请先执行 electron-builder --win nsis`);
+  console.error(`[feed] 找不到安装包：${setupPath}\n请先执行对应架构的 electron-builder --win nsis${legacy ? ' --ia32' : ''}`);
   process.exit(1);
 }
 
@@ -43,10 +47,10 @@ const manifest = {
   publishedAt: new Date().toISOString(),
   notes
 };
-const outPath = path.join(distDir, 'latest.json');
+const outPath = path.join(distDir, outName);
 fs.writeFileSync(outPath, JSON.stringify(manifest, null, 2) + '\n', 'utf8');
 
-console.log('[feed] latest.json 已生成：' + outPath);
+console.log('[feed] ' + outName + ' 已生成：' + outPath);
 console.log('[feed] version=' + version + ' size=' + size + ' sha256=' + sha256);
 console.log('[feed] 上传以下两个文件到更新源目录：');
 console.log('       1) ' + setupPath);

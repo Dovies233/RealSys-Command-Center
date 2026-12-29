@@ -21,6 +21,7 @@
    长期未修改的安装包），按勾选清理；只删除白名单内的内容，卸载后的残留仅在确认后删除。
    ============================================================ */
 const { execFile, spawn } = require('child_process');
+const { PS_EXE } = require('./wincompat');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
@@ -321,7 +322,7 @@ const PS_FUNCS = [
 
 function execPS(script, timeout = 90000) {
   return new Promise((resolve, reject) => {
-    execFile('powershell.exe', [
+    execFile(PS_EXE, [
       '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script
     ], { encoding: 'utf8', windowsHide: true, timeout, maxBuffer: 8 * 1024 * 1024 }, (err, stdout, stderr) => {
       if (err) { err.stderr = String(stderr || ''); return reject(err); }

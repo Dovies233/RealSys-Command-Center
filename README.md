@@ -6,7 +6,8 @@ Windows 桌面系统管理与优化工具，基于 Electron 32 构建，支持�
 
 - 官网：<https://dovies233.github.io/RealSys/>
 - 最新版本下载：<https://github.com/Dovies233/RealSys-Command-Center/releases/latest>
-- 当前版本：2.7.0（Windows x64）
+- 当前版本：2.7.1（Windows x64 / Win7·32 位兼容版）
+- 平台支持：Windows 10/11 x64（主版本）；Windows 7 SP1 / 8 / 8.1 与 32 位 Windows（Win7 / 32 位兼容版）
 
 ## 功能
 
@@ -23,6 +24,22 @@ Windows 桌面系统管理与优化工具，基于 Electron 32 构建，支持�
 | 卸载与清除数据 | `main.js`、`build/installer.nsh` | 支持保留或清除用户数据后卸载 |
 
 界面位于 `app/index.html`（由主进程直接加载）。应用图标采用透明圆角边设计（`build/icon.png`，同步到 `site/assets/app-icon.png`），安装器完成后会通知资源管理器刷新图标缓存。
+
+## Windows 7 / 32 位兼容版
+
+- 适用系统：Windows 7 SP1 / 8 / 8.1（32 位或 64 位）以及 32 位 Windows 10 / 11。64 位 Windows 10 / 11 继续使用主版本（Electron 32，x64）。
+- 运行时：兼容版采用 Electron 22.3.27（官方最后一个支持 Windows 7 / 8 / 8.1 的版本）的 32 位（ia32）构建。`wincompat.js` 在 32 位进程运行于 64 位 Windows 时通过 `Sysnative` 启动 64 位 PowerShell，避免注册表与 System32 重定向到 32 位视图；在真正的 32 位系统上仍使用系统自带 PowerShell。
+- 前置条件：Windows 7 默认只带 PowerShell 2.0，而本程序依赖 `Get-CimInstance`、`ConvertTo-Json` / `ConvertFrom-Json`、`Clear-RecycleBin` 等命令，需要先安装 Windows Management Framework 5.1（PowerShell 5.1，需 .NET Framework 4.5.2 以上及必要系统更新）。缺少时程序启动后会弹出提示窗口，部分功能不可用。
+- 界面兼容：Chromium 108 不支持 CSS `color-mix()`，界面中相关颜色已改为预先计算的 CSS 变量（按深浅主题分别取值），旧版 Chromium 与新版本显示一致。
+- 更新兼容：旧版 Electron 没有 `net.fetch`，`updater.js` 自动回退到 `net.request`。兼容版读取 `latest-win7.json` 更新通道，主版本读取 `latest.json`。
+- 打包命令（需先准备 Electron 22.3.27 的 win32-ia32 运行时目录）：
+
+```
+electron-builder --win nsis --ia32 -c.electronVersion=22.3.27 -c.electronDist=<electron-v22.3.27-win32-ia32 解压目录> -c.nsis.artifactName="RealSys-${version}-win7-x86-setup.exe"
+node tools/make-update-feed.js --legacy
+```
+
+  产物为 `dist/RealSys-<version>-win7-x86-setup.exe` 与 `dist/latest-win7.json`，与主版本安装包、`latest.json` 一起上传到同一个 GitHub Release。
 
 ## 在线更新机制
 
@@ -45,6 +62,7 @@ https://github.com/Dovies233/RealSys-Command-Center/releases/latest/download/
 app/index.html            程序界面（单页）
 main.js                   主进程入口与 IPC
 cloud.js                  云端账户桥接（隐藏窗口 + 登录/历史弹窗）
+wincompat.js              Win7 / 32 位兼容辅助（PowerShell 路径与系统版本判断）
 preload.js                预加载脚本
 updater.js                在线更新模块
 startup.js / sysinfo.js / diskclean.js / tuneup.js / gameboost.js

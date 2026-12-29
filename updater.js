@@ -19,8 +19,10 @@ const path = require('path');
 const os = require('os');
 const crypto = require('crypto');
 const { spawn } = require('child_process');
+const { IS_LEGACY_CHANNEL } = require('./wincompat');
 
-const MANIFEST_NAME = 'latest.json';
+/* 64 位 Win10/11 使用 x64 通道 latest.json；Win7/8/8.1 与 32 位程序使用 Win7 兼容版通道 latest-win7.json */
+const MANIFEST_NAME = IS_LEGACY_CHANNEL ? 'latest-win7.json' : 'latest.json';
 const MAX_MANIFEST_BYTES = 256 * 1024;
 const MAX_INSTALLER_BYTES = 600 * 1024 * 1024;
 const MIN_INSTALLER_BYTES = 1024 * 1024;
@@ -107,6 +109,59 @@ async function fetchWithTimeout(url, timeoutMs) {
   }
 }
 
+/* Electron 22（Win7 / 32 位兼容版）没有 net.fetch，改用 net.request：
+   同样走 Chromium 网络栈，遵循系统代理、系统证书与重定向。 */
+function legacyGet(urlStr, timeoutMs) {
+  return new Promise((resolve, reject) => {
+    let req;
+    try {
+      req = net.request({ method: 'GET', url: urlStr, redirect: 'follow' });
+    } catch (e) { return reject(e); }
+    try { req.setHeader('Cache-Control', 'no-cache'); req.setHeader('Pragma', 'no-cache'); } catch { /* 忽略 */ }
+    const timer = setTimeout(() => {
+      try { req.abort(); } catch { /* 忽略 */ }
+      reject(new Error('aborted'));
+    }, timeoutMs);
+    req.on('response', (res) => {
+      clearTimeout(timer);
+      resolve({
+        status: res.statusCode || 0,
+        headers: res.headers || {},
+        stream: res,
+        req,
+        abort: () => { try { req.abort(); } catch { /* 忽略 */ } }
+      });
+    });
+    req.on('error', (e) => { clearTimeout(timer); reject(e || new Error('request failed')); });
+    try { req.end(); } catch (e) { clearTimeout(timer); reject(e); }
+  });
+}
+
+async function fetchManifest(url, timeoutMs) {
+  if (typeof net.fetch === 'function') return await fetchWithTimeout(url, timeoutMs);
+  const r = await legacyGet(url, timeoutMs);
+  if (r.status < 200 || r.status >= 300) {
+    try { r.stream.on('error', () => {}); } catch { /* 忽略 */ }
+    return { ok: false, status: r.status, text: '' };
+  }
+  const chunks = [];
+  let len = 0;
+  const text = await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => { try { r.abort(); } catch { /* 忽略 */ } reject(new Error('aborted')); }, timeoutMs);
+    const finish = (fn, arg) => { clearTimeout(timer); fn(arg); };
+    r.stream.on('data', (c) => {
+      const buf = Buffer.isBuffer(c) ? c : Buffer.from(c);
+      len += buf.length;
+      if (len > MAX_MANIFEST_BYTES) { try { r.abort(); } catch { /* 忽略 */ } finish(reject, new Error('MANIFEST_TOO_LARGE')); return; }
+      chunks.push(buf);
+    });
+    r.stream.on('end', () => finish(resolve, Buffer.concat(chunks).toString('utf8')));
+    r.stream.on('aborted', () => finish(reject, new Error('aborted')));
+    r.stream.on('error', (e) => finish(reject, e || new Error('aborted')));
+  });
+  return { ok: true, status: r.status, text };
+}
+
 function netError(e) {
   const msg = String((e && e.message) || e || '');
   if (e && (e.name === 'AbortError' || /abort/i.test(msg))) return '连接更新服务器超时，请检查网络后重试';
@@ -167,14 +222,14 @@ async function check(opts) {
     const manifestUrl = state.baseUrl + MANIFEST_NAME + '?t=' + Date.now();
     let res;
     try {
-      res = await fetchWithTimeout(manifestUrl, CONNECT_TIMEOUT_MS);
+      res = await fetchManifest(manifestUrl, CONNECT_TIMEOUT_MS);
     } catch (e) {
       return { ok: false, code: 'NETWORK', configured: true, current, error: netError(e) };
     }
     if (!res.ok) {
       return { ok: false, code: 'HTTP', configured: true, current, error: '更新服务器返回异常状态（HTTP ' + res.status + '）' };
     }
-    const text = await res.text();
+    const text = typeof res.text === 'function' ? await res.text() : String(res.text || '');
     if (!text || text.length > MAX_MANIFEST_BYTES) {
       return { ok: false, code: 'MANIFEST', configured: true, current, error: '更新清单内容异常，请联系软件提供者' };
     }
@@ -276,32 +331,67 @@ async function download() {
 
     try { fs.rmSync(partPath, { force: true }); } catch { /* 忽略 */ }
 
+    let nodeStream = null;
+    let nodeReq = null;
+    let nodeAbort = null;
+    let reader = null;
     const controller = new AbortController();
     const arm = () => {
       if (idleTimer) clearTimeout(idleTimer);
-      idleTimer = setTimeout(() => { try { controller.abort(); } catch { /* 忽略 */ } }, IDLE_TIMEOUT_MS);
+      idleTimer = setTimeout(() => {
+        try { controller.abort(); } catch { /* 忽略 */ }
+        try { if (nodeAbort) nodeAbort(); } catch { /* 忽略 */ }
+        try { if (nodeReq && typeof nodeReq.abort === 'function') nodeReq.abort(); } catch { /* 忽略 */ }
+      }, IDLE_TIMEOUT_MS);
     };
-    let res;
-    try {
-      arm();
-      res = await net.fetch(info.url + '?t=' + Date.now(), {
-        signal: controller.signal,
-        cache: 'no-store',
-        headers: { 'Cache-Control': 'no-cache' }
-      });
-    } catch (e) {
-      if (idleTimer) clearTimeout(idleTimer);
-      return { ok: false, code: 'NETWORK', error: netError(e) };
-    }
-    if (!res.ok || !res.body) {
-      if (idleTimer) clearTimeout(idleTimer);
-      return { ok: false, code: 'HTTP', error: '下载更新包失败（HTTP ' + res.status + '）' };
-    }
-    const cl = Number(res.headers.get('content-length') || 0);
-    if (cl && cl !== info.size) {
-      if (idleTimer) clearTimeout(idleTimer);
-      try { res.body.cancel(); } catch { /* 忽略 */ }
-      return { ok: false, code: 'SIZE', error: '更新服务器上的安装包大小与清单不一致，请联系软件提供者' };
+    if (typeof net.fetch === 'function') {
+      let res;
+      try {
+        arm();
+        res = await net.fetch(info.url + '?t=' + Date.now(), {
+          signal: controller.signal,
+          cache: 'no-store',
+          headers: { 'Cache-Control': 'no-cache' }
+        });
+      } catch (e) {
+        if (idleTimer) clearTimeout(idleTimer);
+        return { ok: false, code: 'NETWORK', error: netError(e) };
+      }
+      if (!res.ok || !res.body) {
+        if (idleTimer) clearTimeout(idleTimer);
+        return { ok: false, code: 'HTTP', error: '下载更新包失败（HTTP ' + res.status + '）' };
+      }
+      const cl = Number(res.headers.get('content-length') || 0);
+      if (cl && cl !== info.size) {
+        if (idleTimer) clearTimeout(idleTimer);
+        try { res.body.cancel(); } catch { /* 忽略 */ }
+        return { ok: false, code: 'SIZE', error: '更新服务器上的安装包大小与清单不一致，请联系软件提供者' };
+      }
+      reader = res.body.getReader();
+    } else {
+      /* 旧版 Electron 没有 net.fetch：改用 net.request 流式下载 */
+      let r;
+      try {
+        arm();
+        r = await legacyGet(info.url + '?t=' + Date.now(), CONNECT_TIMEOUT_MS);
+      } catch (e) {
+        if (idleTimer) clearTimeout(idleTimer);
+        return { ok: false, code: 'NETWORK', error: netError(e) };
+      }
+      nodeReq = r.req;
+      if (r.status < 200 || r.status >= 300) {
+        if (idleTimer) clearTimeout(idleTimer);
+        try { r.stream.on('error', () => {}); } catch { /* 忽略 */ }
+        return { ok: false, code: 'HTTP', error: '下载更新包失败（HTTP ' + r.status + '）' };
+      }
+      const cl = Number((r.headers && r.headers['content-length']) || 0);
+      if (cl && cl !== info.size) {
+        if (idleTimer) clearTimeout(idleTimer);
+        try { r.abort(); } catch { /* 忽略 */ }
+        return { ok: false, code: 'SIZE', error: '更新服务器上的安装包大小与清单不一致，请联系软件提供者' };
+      }
+      nodeStream = r.stream;
+      nodeAbort = r.abort;
     }
 
     emitProgress({ phase: 'download', received: 0, total: info.size, percent: 0 });
@@ -309,29 +399,50 @@ async function download() {
     const hash = crypto.createHash('sha256');
     let received = 0;
     let lastEmit = 0;
-    const reader = res.body.getReader();
+    const sink = (buf) => {
+      received += buf.length;
+      if (received > info.size) throw new Error('SIZE_OVERFLOW');
+      hash.update(buf);
+      fs.writeSync(fd, buf);
+      arm();
+      const now = Date.now();
+      if (now - lastEmit > 120 || received === info.size) {
+        lastEmit = now;
+        emitProgress({
+          phase: 'download', received, total: info.size,
+          percent: Math.min(100, Math.floor(received * 100 / info.size))
+        });
+      }
+    };
     try {
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        if (!value || !value.length) continue;
-        received += value.length;
-        if (received > info.size) throw new Error('SIZE_OVERFLOW');
-        const buf = Buffer.from(value.buffer, value.byteOffset, value.byteLength);
-        hash.update(buf);
-        fs.writeSync(fd, buf);
-        arm();
-        const now = Date.now();
-        if (now - lastEmit > 120 || received === info.size) {
-          lastEmit = now;
-          emitProgress({
-            phase: 'download', received, total: info.size,
-            percent: Math.min(100, Math.floor(received * 100 / info.size))
-          });
+      if (reader) {
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (!value || !value.length) continue;
+          sink(Buffer.from(value.buffer, value.byteOffset, value.byteLength));
         }
+      } else {
+        await new Promise((resolve, reject) => {
+          let finished = false;
+          const done = (fn, arg) => { if (finished) return; finished = true; fn(arg); };
+          nodeStream.on('data', (c) => {
+            try {
+              const buf = Buffer.isBuffer(c) ? c : Buffer.from(c);
+              if (buf.length) sink(buf);
+            } catch (e) {
+              try { if (nodeAbort) nodeAbort(); } catch { /* 忽略 */ }
+              done(reject, e);
+            }
+          });
+          nodeStream.on('end', () => done(resolve));
+          nodeStream.on('aborted', () => done(reject, new Error('aborted')));
+          nodeStream.on('error', (e) => done(reject, e || new Error('aborted')));
+        });
       }
     } catch (e) {
-      try { await reader.cancel(); } catch { /* 忽略 */ }
+      try { if (reader) await reader.cancel(); } catch { /* 忽略 */ }
+      try { if (nodeAbort) nodeAbort(); } catch { /* 忽略 */ }
       throw e;
     } finally {
       if (idleTimer) clearTimeout(idleTimer);

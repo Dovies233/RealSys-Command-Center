@@ -7,6 +7,7 @@
    · 「高性能电源计划」按本机实际存在的方案 GUID 设置，不新建、不删除方案
    ============================================================ */
 const { execFile } = require('child_process');
+const { PS_EXE } = require('./wincompat');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
@@ -66,7 +67,7 @@ const norm = (v) => (v == null ? null : String(v));
 
 function execPS(script, timeout = 30000) {
   return new Promise((resolve, reject) => {
-    execFile('powershell.exe', [
+    execFile(PS_EXE, [
       '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script
     ], { encoding: 'utf8', windowsHide: true, timeout, maxBuffer: 4 * 1024 * 1024 }, (err, stdout, stderr) => {
       if (err) { err.stderr = String(stderr || ''); return reject(err); }

@@ -13,6 +13,7 @@
    优化配置：每款游戏一份，存 userData/gameboost-profiles.json
    ============================================================ */
 const { execFile } = require('child_process');
+const { PS_EXE } = require('./wincompat');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
@@ -109,7 +110,7 @@ const SETTINGS = [
 
 function execPS(script, timeout = 30000) {
   return new Promise((resolve, reject) => {
-    execFile('powershell.exe', [
+    execFile(PS_EXE, [
       '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script
     ], { encoding: 'utf8', windowsHide: true, timeout, maxBuffer: 8 * 1024 * 1024 }, (err, stdout, stderr) => {
       if (err) { err.stderr = String(stderr || ''); return reject(err); }

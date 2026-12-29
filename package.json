@@ -1,6 +1,6 @@
 {
   "name": "realsys",
-  "version": "2.7.0",
+  "version": "2.7.1",
   "description": "RealSys - local system info, startup manager and optimizer",
   "main": "main.js",
   "author": "RealSys",
@@ -34,6 +34,7 @@
       "startup.js",
       "sysinfo.js",
       "diskclean.js",
+      "wincompat.js",
       "tuneup.js",
       "gameboost.js",
       "build/icon.png",

@@ -1,5 +1,5 @@
 const { app, BrowserWindow, Menu, shell, dialog, ipcMain } = require('electron');
-const { spawn, execFileSync } = require('child_process');
+const { spawn, execFile, execFileSync } = require('child_process');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -10,6 +10,7 @@ const tuneup = require('./tuneup');
 const gameboost = require('./gameboost');
 const updater = require('./updater');
 const cloudBridgeModule = require('./cloud');
+const { PS_EXE, windowsMajor } = require('./wincompat');
 
 const APP_NAME = 'RealSys';
 const LEGACY_USER_DIRS = ['RealSys Command Center', 'realsys-command-center'];
@@ -140,6 +141,7 @@ if (!gotLock) {
     });
     cloudBridge.register();
     buildMenu();
+    checkLegacyRuntime();
     /* 在线更新：读取更新源并清理上次遗留的临时包；检查由界面触发，仅提示不自动下载 */
     updater.init({
       isInstalled: () => installInfo().kind === 'installed',
@@ -640,7 +642,7 @@ ipcMain.handle('update:install', async () => {
 ipcMain.handle('app:relaunch-admin', () => {
   try {
     const exe = app.getPath('exe');
-    spawn('powershell.exe', [
+    spawn(PS_EXE, [
       '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command',
       'Start-Process -FilePath ' + JSON.stringify(exe) + ' -Verb RunAs'
     ], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
@@ -651,6 +653,30 @@ ipcMain.handle('app:relaunch-admin', () => {
     return { ok: false, error: String((e && e.message) || e) };
   }
 });
+
+/* ---------- 兼容运行环境检查 ----------
+   Windows 7 默认自带 PowerShell 2.0，缺少 Get-CimInstance / ConvertTo-Json /
+   Clear-RecycleBin 等命令；缺少 PowerShell 5.1 时给出明确提示，但不阻止启动。 */
+function checkLegacyRuntime() {
+  if (process.platform !== 'win32') return;
+  if (!(process.arch === 'ia32' || (windowsMajor() > 0 && windowsMajor() < 10))) return;
+  execFile(PS_EXE, ['-NoProfile', '-NonInteractive', '-Command', '$PSVersionTable.PSVersion.Major'],
+    { encoding: 'utf8', timeout: 8000, windowsHide: true }, (err, stdout) => {
+      if (err) return;
+      const major = parseInt(String(stdout || '').trim(), 10);
+      if (!Number.isFinite(major) || major >= 5) return;
+      setTimeout(() => {
+        try {
+          dialog.showMessageBox(mainWindow, {
+            type: 'warning', title: '需要更新 PowerShell',
+            message: '当前系统缺少 RealSys 所需的 PowerShell 5.1',
+            detail: '检测到本机 PowerShell 主版本为 ' + major + '。Windows 7 默认自带 2.0 版本，RealSys 的磁盘检测、启动项、优化方案与硬件信息读取需要 PowerShell 5.1（Windows Management Framework 5.1）。\n\n请为 Windows 7 SP1 安装 WMF 5.1（需先安装 .NET Framework 4.5.2 或更高版本及必要系统更新），安装完成后重新启动 RealSys。安装前部分功能可能无法使用。',
+            buttons: ['知道了']
+          }).catch(() => {});
+        } catch { /* 忽略 */ }
+      }, 600);
+    });
+}
 
 /* ---------- 原生菜单 ---------- */
 function buildMenu() {
@@ -696,7 +722,7 @@ function buildMenu() {
             dialog.showMessageBox(mainWindow, {
               type: 'info', title: '关于',
               message: APP_NAME,
-              detail: '本地系统监控、启动项管理与优化工具。\n硬件信息与启动项均在本机读取，启动项开关写入系统 StartupApproved 记录。\n在线更新仅在检查或确认更新时联网，更新包会校验 SHA-256。\n云端账户为可选功能：未登录时不上传任何数据；登录后仅把系统日志与检测快照保存到当前账号的云端历史，可随时退出登录。\n渲染方式：' + (softwareRender ? '软件渲染（上次启动显卡初始化失败，已自动降级）' : '硬件加速') + '\n版本 ' + app.getVersion(),
+              detail: '本地系统监控、启动项管理与优化工具。\n硬件信息与启动项均在本机读取，启动项开关写入系统 StartupApproved 记录。\n在线更新仅在检查或确认更新时联网，更新包会校验 SHA-256。\n云端账户为可选功能：未登录时不上传任何数据；登录后仅把系统日志与检测快照保存到当前账号的云端历史，可随时退出登录。\n渲染方式：' + (softwareRender ? '软件渲染（上次启动显卡初始化失败，已自动降级）' : '硬件加速') + '\n版本 ' + app.getVersion() + '\n运行环境：' + (process.arch === 'ia32' ? 'Win7 / 32 位兼容版' : '64 位版') + '（Electron ' + process.versions.electron + '）',
               buttons: ['确定']
             });
           }

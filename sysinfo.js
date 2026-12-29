@@ -10,6 +10,7 @@
    不做任何缓存，每次调用都重新采集。
    ============================================================ */
 const { execFile } = require('child_process');
+const { PS_EXE } = require('./wincompat');
 
 const PS = [
   "$ErrorActionPreference='SilentlyContinue'",
@@ -34,9 +35,9 @@ const PS = [
   '  if($vb -le 0){ $vb=[double]$_.AdapterRAM }',
   '  [pscustomobject]@{name=$n;vram=$vb;driver=[string]$_.DriverVersion;date=[string]$_.DriverDate;w=[int]$_.CurrentHorizontalResolution;h=[int]$_.CurrentVerticalResolution;hz=[int]$_.CurrentRefreshRate}',
   '})',
-  '$pd=@(Get-PhysicalDisk | ForEach-Object {',
+  '$pd=@(); try{ $pd=@(Get-PhysicalDisk | ForEach-Object {',
   '  [pscustomobject]@{model=([string]$_.FriendlyName).Trim();bytes=[double]$_.Size;bus=[string]$_.BusType;media=[string]$_.MediaType;serial=([string]$_.SerialNumber).Trim()}',
-  '})',
+  '}) }catch{}',
   '$dd=@(Get-CimInstance -ClassName Win32_DiskDrive | ForEach-Object {',
   '  [pscustomobject]@{model=([string]$_.Model).Trim();bytes=[double]$_.Size;bus=[string]$_.InterfaceType;media="";serial=([string]$_.SerialNumber).Trim()}',
   '})',
@@ -46,7 +47,7 @@ const PS = [
   '$nets=@(Get-CimInstance -ClassName Win32_NetworkAdapterConfiguration -Filter "IPEnabled=True" | ForEach-Object {',
   "  [pscustomobject]@{name=([string]\$_.Description).Trim();mac=[string]\$_.MACAddress;ips=@(\$_.IPAddress | Where-Object { \$_ -match '^\\d+\\.' })}",
   '})',
-  "$touch=@(Get-PnpDevice -Class HIDClass -Status OK | Where-Object { $_.FriendlyName -match 'Touch Screen|触摸屏' }).Count",
+  "$touch=0; try{ $touch=@(Get-PnpDevice -Class HIDClass -Status OK | Where-Object { $_.FriendlyName -match 'Touch Screen|触摸屏' }).Count }catch{}",
   '$adm=([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)',
   '$install=""',
   'if($os.InstallDate){ $install=$os.InstallDate.ToString("yyyy-MM-dd HH:mm") }',
@@ -66,7 +67,7 @@ const PS = [
 
 function execP(timeout = 25000) {
   return new Promise((resolve, reject) => {
-    execFile('powershell.exe', [
+    execFile(PS_EXE, [
       '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', PS
     ], { encoding: 'utf8', windowsHide: true, timeout, maxBuffer: 8 * 1024 * 1024 }, (err, stdout, stderr) => {
       if (err) { err.stderr = String(stderr || ''); return reject(err); }
