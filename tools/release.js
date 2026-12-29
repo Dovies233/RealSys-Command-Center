@@ -487,7 +487,7 @@ function pushMainAndTag(v, headSha, token) {
 
 function apiPushCommit(headSha, remoteSha, message) {
   const files = [];
-  const diff = git(['diff', '--name-status', remoteSha, headSha], { allowFail: true });
+  const diff = git(['-c', 'core.quotepath=false', 'diff', '--name-status', remoteSha, headSha], { allowFail: true });
   if (diff.ok && diff.stdout.trim()) {
     for (const line of diff.stdout.trim().split(/\r?\n/)) {
       const parts = line.split('\t');
@@ -501,8 +501,8 @@ function apiPushCommit(headSha, remoteSha, message) {
       }
     }
   } else if (!diff.ok) {
-    // 远端提交不在本地历史中：整棵工作树全部重新上传
-    for (const p of git(['ls-files']).stdout.trim().split(/\r?\n/)) {
+    // 远端提交不在本地历史中：整棵索引全部重新上传
+    for (const p of git(['-c', 'core.quotepath=false', 'ls-files']).stdout.trim().split(/\r?\n/)) {
       if (p) files.push({ status: 'M', path: p });
     }
   }
@@ -518,19 +518,20 @@ function apiPushCommit(headSha, remoteSha, message) {
         tree.push({ path: f.path, mode: '100644', type: 'blob', sha: null });
         continue;
       }
-      const abs = path.join(root, f.path);
-      if (!fs.existsSync(abs)) continue;
-      const buf = fs.readFileSync(abs);
+      // 必须从 git 对象库读取（已规范化换行），不能用工作区文件，否则 CRLF 会污染远端
+      const ls = spawnSync('git', ['ls-files', '-s', '-z', '--', f.path], {
+        cwd: root, windowsHide: true, maxBuffer: 16 * 1024 * 1024
+      });
+      const meta = /^(\d{6}) ([0-9a-f]{40,64}) \d\t/.exec((ls.stdout || '').toString('utf8'));
+      if (!meta) continue;
+      const cat = spawnSync('git', ['cat-file', 'blob', meta[2]], {
+        cwd: root, windowsHide: true, maxBuffer: 256 * 1024 * 1024
+      });
+      if (cat.status !== 0 || !cat.stdout) throw new Error('无法读取 blob：' + f.path);
       blobFile = path.join(tmpDir, 'blob.json');
-      fs.writeFileSync(blobFile, JSON.stringify({ content: buf.toString('base64'), encoding: 'base64' }), 'utf8');
+      fs.writeFileSync(blobFile, JSON.stringify({ content: cat.stdout.toString('base64'), encoding: 'base64' }), 'utf8');
       const blob = ghJson(['api', '-X', 'POST', 'repos/' + REPO + '/git/blobs', '--input', blobFile]);
-      let mode = '100644';
-      const ls = git(['ls-files', '-s', '--', f.path], { allowFail: true });
-      if (ls.ok) {
-        const m = /^(\d{6})\s/.exec(ls.stdout.trim());
-        if (m && m[1] === '100755') mode = '100755';
-      }
-      tree.push({ path: f.path, mode: mode, type: 'blob', sha: blob.sha });
+      tree.push({ path: f.path, mode: meta[1] === '100755' ? '100755' : '100644', type: 'blob', sha: blob.sha });
     }
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
