@@ -128,7 +128,28 @@ npm run site
 
 ## 发布新版本
 
-1. 修改 `package.json` 中的 `version`，并更新 `tools/update-notes.txt` 的更新说明。
-2. 执行 `npm run dist:online`。
-3. 在 GitHub 仓库新建 Release，创建与版本一致的标签（如 `v2.1.0`），上传安装包与 `latest.json`，勾选设为 Latest 后发布。
-4. 将 `dist-site/index.html` 覆盖到仓库根目录 `index.html` 并提交，GitHub Pages 会自动更新官网。
+使用一键发布脚本 `tools/release.js`（需已登录 `gh`、工作区干净、Node.js 22+）：
+
+```bash
+# 自动把修订号 +1，并用 --notes 提供本次更新说明
+npm run release -- --notes "本次更新说明"
+
+# 指定版本号 / 从文件读取更新说明
+npm run release -- --version 2.9.0 --notes-file notes.txt
+
+# 只做预检与打印计划，不改任何文件
+npm run release -- --dry-run --version 2.9.0 --notes "test"
+```
+
+脚本按顺序执行：
+
+1. 更新 `package.json`、`package-lock.json`、`README.md` 的版本号，把更新说明写入 `tools/update-notes.txt`，提交 `Release v<版本>`。
+2. 构建 Windows x64、Windows ARM64、Windows 7 / 32 位三个安装包，生成并校验 `latest.json`、`latest-win-arm64.json`、`latest-win7.json`（版本、文件名、大小、SHA-256 必须与安装包一致）。
+3. 静默覆盖安装本机桌面端并核验安装目录版本（`--skip-install` 可跳过）。
+4. 推送 `main` 与版本标签，触发 GitHub Actions 构建 Linux、macOS 并追加到 Release。
+5. 创建或更新 GitHub Release：上传三个 Windows 安装包与三份清单，设为 Latest，并等待 CI 结束后核对全部 8 个 Linux / macOS 附件。
+6. 把三份清单与 `versions.json`（通过 GitHub API 分页拉取全部 Release）写入官网项目，执行 `build.js`，再把 `deploy/index.html` 通过 GitHub API 部署到 `Dovies233/RealSys`。
+
+常用选项：`--skip-build`（复用 `dist/` 现有安装包）、`--skip-push`（只做本地提交与构建）、`--skip-site`（不更新官网）、`--no-wait-ci`（不等待 CI）、`--ci-timeout <分钟>`（默认 25）。若中途失败（例如推送阶段网络异常），可执行 `node tools/release.js --version <当前版本> --skip-build --skip-install` 从断点续跑。
+
+> 旧的手工发布流程（`npm run dist:online`、手工建 Release、手工覆盖仓库根目录 `index.html`）已由脚本替代，`dist-site/` 与仓库根目录 `index.html` 也不再是当前官网发布路径（官网源码在独立的 `realsys-website` 项目，部署到 `Dovies233/RealSys` 仓库）。

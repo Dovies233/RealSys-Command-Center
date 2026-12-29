@@ -19,7 +19,8 @@
     "feed": "node tools/make-update-feed.js",
     "feed:arm64": "node tools/make-update-feed.js --arm64",
     "feed:legacy": "node tools/make-update-feed.js --legacy",
-    "site": "node tools/build-site.js"
+    "site": "node tools/build-site.js",
+    "release": "node tools/release.js"
   },
   "devDependencies": {
     "electron": "32.3.3",
