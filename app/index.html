@@ -151,6 +151,7 @@ button:disabled{cursor:not-allowed;opacity:.5}
 .nav{position:relative;display:flex;gap:4px;padding:0;background:transparent;border:0}
 .nav-btn{border:0;background:transparent;color:var(--muted);font-size:calc(12px * var(--fs,1));font-weight:500;padding:8px 14px;border-radius:0;transition:color .15s;white-space:nowrap}
 .nav-btn.active{color:var(--text);font-weight:600}
+.nav-btn.disabled{opacity:.42;cursor:not-allowed}
 html[data-theme="light"] .nav-btn.active{color:var(--text)}
 .nav-indicator{position:absolute;bottom:-1px;left:0;width:0;height:2px;border-radius:0;background:var(--accent-line);transition:transform .25s,width .25s}
 .top-actions{display:flex;align-items:center;gap:10px}
@@ -3869,8 +3870,31 @@ async function openSelectedGame(){
 
 /* ---------- 导航 ---------- */
 const desktopApi=window.desktop||null;
+const plat=(desktopApi&&desktopApi.platform)?desktopApi.platform:{os:'win32',arch:'x64',isWindows:true,label:'Windows',archLabel:'64 位'};
+const WIN_ONLY_VIEWS=['optimize','tuneup','services','dscan','games','gpu'];
+function applyPlatformUi(){
+  if(plat.isWindows)return;
+  document.body.classList.add('non-win');
+  document.querySelectorAll('.nav-btn').forEach(function(b){
+    if(WIN_ONLY_VIEWS.indexOf(b.dataset.view)>=0){
+      b.classList.add('disabled');b.setAttribute('aria-disabled','true');
+      b.title='该功能仅支持 Windows（当前：'+plat.label+' '+plat.archLabel+'）';
+      var s=b.querySelector('span');if(s&&!(/仅 Windows/.test(s.textContent)))s.textContent+='（仅 Windows）';
+    }
+  });
+  var cap=$('capText');
+  if(cap){
+    cap.textContent='当前为 '+plat.label+' '+plat.archLabel+' 版：系统信息、监控中心与云端同步可用；启动项、磁盘清理、优化方案、游戏中心、显卡加速与在线更新仅支持 Windows，相关入口已停用。';
+    $('capBanner').classList.remove('hidden');
+  }
+  var checkBtn=$('setUpdateCheckBtn');
+  if(checkBtn){checkBtn.disabled=true;checkBtn.title='程序内自动更新仅支持 Windows';}
+  setText('setUpdateStatus','当前为 '+plat.label+' 版本，请前往 GitHub Releases 下载对应平台安装包');
+  var txt=$('setUpdateCheckText');if(txt)txt.textContent='前往 Releases';
+}
 function switchView(view){
   if(view==='clean'){view='dscan';dscanState.pendingLetter='C';}
+  if(!plat.isWindows&&WIN_ONLY_VIEWS.indexOf(view)>=0){toast('该功能仅支持 Windows 系统','info');view='home';}
   state.view=view;
   $('viewHome').classList.toggle('hidden',view!=='home');
   $('viewMonitor').classList.toggle('hidden',view!=='monitor');
@@ -3890,9 +3914,11 @@ function switchView(view){
   if(view==='home'){
     updateHome();
     if(!sysState.data&&!sysState.loading)loadSysInfo();
-    if(!cleanState.data&&!cleanState.loading)loadCleanInfo();
-    if(!tuneState.items.length&&!tuneState.loading)loadTuneInfo();
-    if(!gmState.games.length&&!gmState.launchers.length&&!gmState.loading)loadGames();
+    if(plat.isWindows){
+      if(!cleanState.data&&!cleanState.loading)loadCleanInfo();
+      if(!tuneState.items.length&&!tuneState.loading)loadTuneInfo();
+      if(!gmState.games.length&&!gmState.launchers.length&&!gmState.loading)loadGames();
+    }
   }
   else if(view==='sys'){if(!sysState.data&&!sysState.loading)loadSysInfo();}
   else if(view==='services'){moveTabIndicator();updateStatBars();}
@@ -3927,7 +3953,21 @@ function openCleanCenter(){
 }
 function updateHome(){
   if(!$('homeScore'))return;
-  const d=sysState.data,c=cleanState.data;
+  const d=sysState.data;
+  if(!plat.isWindows){
+    setText('homeCpu',d&&d.os&&d.os.caption?d.os.caption:'--');
+    setText('homeMem',d&&d.memory?(fmtB(d.memory.total)+' · 可用 '+fmtB(d.memory.free)):'--');
+    setText('homeGpu',d&&d.cpu&&d.cpu.name?d.cpu.name:'--');
+    setText('homeDisk',d&&d.storage?(fmtB(d.storage.free)+' 可用'):'--');
+    ['homeClean','homeStartup','homeTune','homeGames'].forEach(function(id){setText(id,'仅 Windows 可用');});
+    setText('homeScore','--');setText('homeScoreLabel',plat.label+' 版');
+    const ring=$('homeScoreRing');if(ring)ring.style.setProperty('--score','0deg');
+    setText('homeSummary','当前为 '+plat.label+' '+plat.archLabel+' 版：系统信息与监控可用；清理、启动项、优化与游戏中心仅支持 Windows。');
+    const box=$('homeAdvice');
+    if(box)box.innerHTML='<div class="advice"><span class="advice-mark">1</span><div><b>查看系统信息</b><small>CPU、内存、存储与网络均来自本机真实数据</small></div></div><div class="advice"><span class="advice-mark">2</span><div><b>Windows 专属功能</b><small>启动项、磁盘清理、优化方案、游戏中心与自动更新仅在 Windows 版提供</small></div></div>';
+    return;
+  }
+  const c=cleanState.data;
   const items=startupState.items||[];
   const on=items.filter(i=>i.enabled).length;
   const tune=tuneState.items||[];
@@ -3986,6 +4026,13 @@ function setUpdatePill(show,text){
 }
 function refreshUpdateSettings(){
   if(!$('setUpdateStatus'))return;
+  if(!plat.isWindows){
+    const b=$('setUpdateCheckBtn'),t=$('setUpdateCheckText');
+    if(b){b.disabled=true;b.title='程序内自动更新仅支持 Windows';}
+    if(t)t.textContent='前往 Releases';
+    updateStatusText('当前为 '+plat.label+' 版本，请前往 GitHub Releases 下载对应平台安装包');
+    return;
+  }
   if(updateState.current)setText('setUpdateVer','v'+updateState.current);
   const btn=$('setUpdateCheckBtn'),txt=$('setUpdateCheckText'),open=$('setUpdateOpenBtn');
   if(btn)btn.disabled=updateState.checking||updateState.downloading||updateState.installing;
@@ -4163,6 +4210,11 @@ function initUpdate(){
     }).catch(function(){});
   }
   refreshUpdateSettings();
+  if(!plat.isWindows){
+    updateState.noSource=true;
+    refreshUpdateSettings();
+    return;
+  }
   setTimeout(function(){if(!updateState.checked)checkForUpdate(false);},3500);
   updateState.timer=setInterval(function(){
     if(!updateState.downloading&&!updateState.installing)checkForUpdate(false);
@@ -4178,14 +4230,17 @@ function boot(){
   state.logs=loadLogs();
   $('logBody').replaceChildren();state.logs.forEach(renderLog);
   addLog('[SYSTEM] Browser APIs initialized','info');
+  applyPlatformUi();
+  if(!plat.isWindows)addLog('[PLATFORM] ' + plat.label + ' ' + plat.archLabel + ' 版已启动：Windows 专属功能已停用','warn');
   initUpdate();
   initCloud();
   collectStatic();collectNavigation();initChart();initBattery();initConnection();
   updateClock();sampleMemory();updateStats();moveIndicator();
+  if(!plat.isWindows&&WIN_ONLY_VIEWS.indexOf(state.view)>=0)state.view='home';
   switchView(state.view);
-  startDriveWatch();
+  if(plat.isWindows)startDriveWatch();
   document.body.classList.toggle('eco',state.eco);updateEcoUI();startTicker();updateUninstallInfo();
-  scanStartup();
+  if(plat.isWindows)scanStartup();
   window.addEventListener('resize',()=>{moveIndicator();moveTabIndicator();});
   document.addEventListener('visibilitychange',()=>{
     if(document.hidden)return;
@@ -4481,6 +4536,11 @@ function updateUninstallInfo(){
     if(el){el.textContent=short;el.title=long;}
     if(sel)sel.textContent='当前运行方式：'+long;
   };
+  if(!plat.isWindows){
+    write('系统卸载','当前平台请在系统中卸载（Linux 删除 AppImage 或使用包管理器；macOS 拖入废纸篓）');
+    document.querySelectorAll('button[onclick="oneClickUninstall()"]').forEach(function(b){b.disabled=true;b.title='仅 Windows 版支持一键卸载';});
+    return;
+  }
   if(!desktopApi||typeof desktopApi.installKind!=='function'){write('浏览器预览','浏览器预览，无法卸载');return;}
   desktopApi.installKind().then(function(k){
     if(k==='installed')write('安装版','安装版，会同时移除系统卸载项与快捷方式');

@@ -1,13 +1,20 @@
 # RealSys
 
-Windows 桌面系统管理与优化工具，基于 Electron 32 构建，支持在线检查更新。
+Windows / macOS / Linux 桌面系统管理与监控工具，基于 Electron 32 构建，支持在线检查更新。
 
 > 软件名称已简化为 **RealSys**；GitHub 仓库与官网地址仍沿用 RealSys-Command-Center。
 
 - 官网：<https://dovies233.github.io/RealSys/>
 - 最新版本下载：<https://github.com/Dovies233/RealSys-Command-Center/releases/latest>
-- 当前版本：2.7.1（Windows x64 / Win7·32 位兼容版）
-- 平台支持：Windows 10/11 x64（主版本）；Windows 7 SP1 / 8 / 8.1 与 32 位 Windows（Win7 / 32 位兼容版）
+- 当前版本：2.8.0（Windows x64 / ARM64 / Win7·32 位兼容版 / macOS / Linux）
+- 平台支持：
+  - Windows 10/11 x64（主版本，功能完整）
+  - Windows ARM64（功能与 x64 一致，独立更新通道 `latest-win-arm64.json`）
+  - Windows 7 SP1 / 8 / 8.1 与 32 位 Windows（Win7 / 32 位兼容版，Electron 22）
+  - macOS Intel / Apple Silicon（DMG + ZIP，未签名）
+  - Linux x64 / ARM64（AppImage + deb）
+  - 非 Windows 版本提供系统信息、监控中心、主题布局与云端同步；启动项、清理、优化、游戏中心、显卡加速、一键卸载与程序内自动更新自动停用，相关 IPC 返回 `UNSUPPORTED_PLATFORM`。
+  - iPhone / iPad 的 iOS 系统不支持（Electron 无法运行，且 iOS 沙盒不允许系统清理类能力），不在发布范围内。
 
 ## 功能
 
@@ -39,7 +46,22 @@ electron-builder --win nsis --ia32 -c.electronVersion=22.3.27 -c.electronDist=<e
 node tools/make-update-feed.js --legacy
 ```
 
-  产物为 `dist/RealSys-<version>-win7-x86-setup.exe` 与 `dist/latest-win7.json`，与主版本安装包、`latest.json` 一起上传到同一个 GitHub Release。
+  产物为 `dist/RealSys-<version>-win7-x86-setup.exe` 与 `dist/latest-win7.json`，与主版本安装包、`latest.json` 一起上传到同一个 GitHub Release。本仓库已封装为 `node tools/build-legacy.js --e22 <e22解压目录>`。
+
+## 多平台构建与发布
+
+| 平台 | 产物 | 本机构建 | CI 自动构建 |
+| --- | --- | --- | --- |
+| Windows x64 | `RealSys-<v>-setup.exe` | `npm run dist:win:x64` | 本地发布 |
+| Windows ARM64 | `RealSys-<v>-win-arm64-setup.exe` | `npm run dist:win:arm64` | `.github/workflows/release.yml` |
+| Windows 7 / 32 位 | `RealSys-<v>-win7-x86-setup.exe` | `node tools/build-legacy.js` | 同上 |
+| macOS Intel / Apple Silicon | `RealSys-<v>-mac-x64.dmg` / `-mac-arm64.dmg`（及 zip） | 需 macOS 主机 | 同上 |
+| Linux x64 / ARM64 | `RealSys-<v>-linux-x64.AppImage` / `.deb`（及 arm64） | 需 Linux 主机或 Docker | 同上 |
+
+- 推送 `v*` 标签后，GitHub Actions 会自动构建 Linux、macOS、Windows ARM64、Windows 7 / 32 位安装包，并追加到同名 Release（不覆盖已有的 Windows x64 包与更新清单）。
+- 更新清单：`latest.json`（x64）、`latest-win-arm64.json`（ARM64）、`latest-win7.json`（Win7/32 位与旧版系统）。
+- macOS 包未签名与公证，首次打开需在「系统设置 → 隐私与安全性」中放行；Linux AppImage 需 `chmod +x`。
+- 非 Windows 的安装包不走程序内自动更新，官网「全平台下载」与「历史版本」直接链接 GitHub Releases 中各平台附件。
 
 ## 在线更新机制
 

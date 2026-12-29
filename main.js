@@ -11,6 +11,29 @@ const gameboost = require('./gameboost');
 const updater = require('./updater');
 const cloudBridgeModule = require('./cloud');
 const { PS_EXE, windowsMajor } = require('./wincompat');
+const platform = require('./platform');
+const IS_WIN = platform.IS_WIN;
+
+/* 非 Windows 平台：Windows 专属 IPC 一律返回统一的不支持结果，避免调用仅 Windows 存在的命令 */
+(function guardWindowsOnlyIpc() {
+  if (IS_WIN) return;
+  const WIN_ONLY_CHANNELS = new Set([
+    'app:uninstall', 'app:oneclick-uninstall', 'app:relaunch-admin',
+    'startup:scan', 'startup:toggle', 'startup:open-folder',
+    'disk:scan', 'disk:clean', 'disk:list-drives', 'disk:drive-scan', 'disk:drive-apps',
+    'disk:drive-uninstall', 'disk:drive-junk', 'disk:drive-clean', 'disk:drive-leftover-check',
+    'disk:drive-leftover-remove', 'disk:recycle-scan', 'disk:recycle-clean',
+    'tuneup:scan', 'tuneup:apply', 'tuneup:restore',
+    'game:scan', 'game:profile', 'game:save-profile', 'game:export-plan', 'game:open-exe',
+    'game:saves', 'game:clean-save', 'game:cleanable-saves'
+  ]);
+  const originalHandle = ipcMain.handle.bind(ipcMain);
+  const denied = async () => platform.unsupported('该功能');
+  ipcMain.handle = function (channel, listener) {
+    if (WIN_ONLY_CHANNELS.has(channel)) return originalHandle(channel, denied);
+    return originalHandle(channel, listener);
+  };
+})();
 
 const APP_NAME = 'RealSys';
 const LEGACY_USER_DIRS = ['RealSys Command Center', 'realsys-command-center'];
@@ -358,6 +381,15 @@ function quitSoon(ms) {
 }
 
 async function doUninstall(mode) {
+  if (!IS_WIN) {
+    dialog.showMessageBox(mainWindow, {
+      type: 'info', title: '卸载 ' + APP_NAME,
+      message: '请在系统中卸载 ' + APP_NAME,
+      detail: '当前为 ' + platform.fullLabel() + ' 版本：\n· Linux：AppImage 直接删除文件即可；deb 包请用系统软件中心或包管理器卸载。\n· macOS：把 RealSys 从「应用程序」拖入废纸篓。\n\n本机数据目录：' + app.getPath('userData'),
+      buttons: ['知道了']
+    }).catch(() => {});
+    return { ok: false, error: '当前平台请在系统中手动卸载' };
+  }
   const info = installInfo();
 
   if (info.kind === 'none') {
@@ -461,6 +493,7 @@ function removeShortcuts() {
 }
 
 async function doOneClickUninstall(silent) {
+  if (!IS_WIN) return { ok: false, error: '当前平台请在系统中手动卸载（Linux 删除 AppImage 或用包管理器卸载；macOS 将应用拖入废纸篓）' };
   const info = installInfo();
   if (!silent) {
     const r = dialog.showMessageBoxSync(mainWindow, {
@@ -722,7 +755,7 @@ function buildMenu() {
             dialog.showMessageBox(mainWindow, {
               type: 'info', title: '关于',
               message: APP_NAME,
-              detail: '本地系统监控、启动项管理与优化工具。\n硬件信息与启动项均在本机读取，启动项开关写入系统 StartupApproved 记录。\n在线更新仅在检查或确认更新时联网，更新包会校验 SHA-256。\n云端账户为可选功能：未登录时不上传任何数据；登录后仅把系统日志与检测快照保存到当前账号的云端历史，可随时退出登录。\n渲染方式：' + (softwareRender ? '软件渲染（上次启动显卡初始化失败，已自动降级）' : '硬件加速') + '\n版本 ' + app.getVersion() + '\n运行环境：' + (process.arch === 'ia32' ? 'Win7 / 32 位兼容版' : '64 位版') + '（Electron ' + process.versions.electron + '）',
+              detail: '本地系统监控、启动项管理与优化工具。\n硬件信息与启动项均在本机读取，启动项开关写入系统 StartupApproved 记录。\n在线更新仅在检查或确认更新时联网，更新包会校验 SHA-256。\n云端账户为可选功能：未登录时不上传任何数据；登录后仅把系统日志与检测快照保存到当前账号的云端历史，可随时退出登录。\n渲染方式：' + (softwareRender ? '软件渲染（上次启动显卡初始化失败，已自动降级）' : '硬件加速') + '\n版本 ' + app.getVersion() + '\n运行环境：' + platform.fullLabel() + '（Electron ' + process.versions.electron + '）' + (IS_WIN ? '' : '\n当前平台仅提供系统信息、监控与云端同步，Windows 专属功能不可用。'),
               buttons: ['确定']
             });
           }

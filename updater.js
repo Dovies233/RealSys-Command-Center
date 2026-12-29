@@ -19,10 +19,20 @@ const path = require('path');
 const os = require('os');
 const crypto = require('crypto');
 const { spawn } = require('child_process');
-const { IS_LEGACY_CHANNEL } = require('./wincompat');
+const { IS_LEGACY_CHANNEL, IS_WIN_ARM64 } = require('./wincompat');
+const platform = require('./platform');
 
-/* 64 位 Win10/11 使用 x64 通道 latest.json；Win7/8/8.1 与 32 位程序使用 Win7 兼容版通道 latest-win7.json */
-const MANIFEST_NAME = IS_LEGACY_CHANNEL ? 'latest-win7.json' : 'latest.json';
+/* 更新通道：
+   · Windows x64（Win10/11）       → latest.json
+   · Windows ARM64                 → latest-win-arm64.json
+   · Win7/8/8.1 与 32 位程序        → latest-win7.json
+   macOS / Linux 不走程序内自动更新（由 GitHub Releases 下载新版本）。 */
+function manifestName() {
+  if (process.platform !== 'win32') return '';
+  if (IS_WIN_ARM64) return 'latest-win-arm64.json';
+  return IS_LEGACY_CHANNEL ? 'latest-win7.json' : 'latest.json';
+}
+const SUPPORTED_UPDATE = process.platform === 'win32';
 const MAX_MANIFEST_BYTES = 256 * 1024;
 const MAX_INSTALLER_BYTES = 600 * 1024 * 1024;
 const MIN_INSTALLER_BYTES = 1024 * 1024;
@@ -213,13 +223,16 @@ function init(hooks) {
 async function check(opts) {
   const manual = !!(opts && opts.manual);
   const current = app.getVersion();
+  if (!SUPPORTED_UPDATE) {
+    return { ok: false, code: 'UNSUPPORTED_PLATFORM', configured: false, current, error: '当前为 ' + platform.fullLabel() + ' 版本，程序内自动更新仅支持 Windows；请前往 GitHub Releases 下载对应平台的新版本' };
+  }
   if (!state.baseUrl) {
     return { ok: false, code: 'NO_SOURCE', configured: false, current, error: '尚未配置在线更新地址，请联系软件提供者' };
   }
   if (state.checking) return { ok: false, code: 'BUSY', current, error: '正在检查更新，请稍候' };
   state.checking = true;
   try {
-    const manifestUrl = state.baseUrl + MANIFEST_NAME + '?t=' + Date.now();
+    const manifestUrl = state.baseUrl + manifestName() + '?t=' + Date.now();
     let res;
     try {
       res = await fetchManifest(manifestUrl, CONNECT_TIMEOUT_MS);
@@ -299,6 +312,7 @@ async function check(opts) {
 }
 
 async function download() {
+  if (!SUPPORTED_UPDATE) return { ok: false, code: 'UNSUPPORTED_PLATFORM', error: '当前平台不支持程序内自动更新，请前往 GitHub Releases 下载新版本' };
   if (state.downloading) return { ok: false, code: 'BUSY', error: '更新包正在下载中' };
   const info = state.info;
   if (!info || !info.hasUpdate) {
@@ -488,6 +502,7 @@ function addLogSafe(msg) {
 
 
 async function install() {
+  if (!SUPPORTED_UPDATE) return { ok: false, code: 'UNSUPPORTED_PLATFORM', error: '当前平台不支持程序内自动更新，请前往 GitHub Releases 下载新版本' };
   if (state.installing) return { ok: false, code: 'BUSY', error: '正在启动更新安装' };
   const info = state.info;
   const dl = state.downloaded;
@@ -548,4 +563,4 @@ async function install() {
   }
 }
 
-module.exports = { init, check, download, install, normalizeBase, parseVersion, compareVersion, _state: state };
+module.exports = { init, check, download, install, normalizeBase, parseVersion, compareVersion, manifestName, _state: state };

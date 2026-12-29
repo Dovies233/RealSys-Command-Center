@@ -1,5 +1,6 @@
-1. 磁盘检测页新增「回收站清理」卡片，并固定在所有分组最前面：按磁盘列出本机各本地磁盘与 U 盘回收站的文件数和占用空间，每行可单独清空，也可一键清空全部回收站；清空前弹出二次确认，列明各盘文件数与占用空间。
-2. 清空完成后立即刷新各盘回收站的占用与文件数，并提示实际释放的空间；回收站为空时不再误报失败，也不会误删回收站元数据文件。
-3. 回收站卡片与原有磁盘检测分组共用折叠与「全部收起 / 展开」，停留在该页时自动重新读取最新占用。
-4. 其余功能与 2.6.9 一致：电脑概览、系统信息、监控中心、启动项、一键优化、优化方案、磁盘检测、游戏中心与显卡加速、云端账户与历史同步、在线更新全部保留。
-5. 另提供 Windows 7 / 32 位兼容版安装包（RealSys-2.7.1-win7-x86-setup.exe）：适用于 Windows 7 SP1 / 8 / 8.1 与 32 位 Windows；Windows 7 需先安装 Windows Management Framework 5.1，64 位 Windows 10/11 继续使用原 64 位安装包。
+1. 全平台发布：同一版本提供 Windows x64（RealSys-2.8.0-setup.exe）、Windows ARM64（RealSys-2.8.0-win-arm64-setup.exe）、Windows 7 / 32 位兼容版（RealSys-2.8.0-win7-x86-setup.exe），以及 macOS Intel / Apple Silicon（DMG、ZIP）与 Linux x64 / ARM64（AppImage、deb）。
+2. Windows 版功能与 2.7.1 一致：电脑概览、系统信息、监控中心、启动项、一键优化、优化方案、磁盘检测（含回收站清理）、游戏中心与显卡加速、云端账户与历史同步、在线更新全部保留；ARM64 版新增独立更新通道 latest-win-arm64.json。
+3. macOS 与 Linux 版先做到「能装能跑」：系统信息、监控中心、主题布局与云端账户可用；启动项、磁盘清理、优化方案、游戏中心、显卡加速、一键卸载与程序内自动更新在非 Windows 平台自动停用并给出说明，不再调用 Windows 专属命令。
+4. 官网新增「全平台下载」与「历史版本」区域：按平台列出最新安装包状态，并从 GitHub Releases 实时读取每个版本的安装包列表；GitHub Releases 同步附带各平台文件。
+5. 新增 GitHub Actions 自动构建工作流：推送版本标签后自动构建 Linux、macOS、Windows ARM64 与 Windows 7 / 32 位安装包并追加到对应 Release；Windows x64 与更新清单仍随本仓库打包流程发布。
+6. macOS 安装包未做 Apple 开发者签名与公证，首次打开需在「系统设置 → 隐私与安全性」中放行；Linux AppImage 需先赋予可执行权限（chmod +x）。

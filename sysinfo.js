@@ -9,7 +9,10 @@
      · Get-PnpDevice：触摸屏是否存在
    不做任何缓存，每次调用都重新采集。
    ============================================================ */
-const { execFile } = require('child_process');
+const { execFile, execFileSync } = require('child_process');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
 const { PS_EXE } = require('./wincompat');
 
 const PS = [
@@ -82,7 +85,132 @@ const str = (v) => String(v == null ? '' : v).trim();
 
 function bytes(v) { return num(v); }
 
+function readText(p) {
+  try { return String(fs.readFileSync(p, 'utf8') || '').trim(); } catch { return ''; }
+}
+
+function runQuiet(exe, args) {
+  try { return String(execFileSync(exe, args, { encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] }) || '').trim(); } catch { return ''; }
+}
+
+/* macOS / Linux 通用采集：仅使用 Node 内置模块与 POSIX 命令，不依赖 Windows 组件 */
+function scanNonWindows() {
+  const isMac = process.platform === 'darwin';
+  const cpus = os.cpus() || [];
+  const first = cpus[0] || {};
+  let caption = '';
+  let display = '';
+  let build = '';
+  if (isMac) {
+    caption = runQuiet('sw_vers', ['-productName']) || 'macOS';
+    display = runQuiet('sw_vers', ['-productVersion']);
+    build = runQuiet('sw_vers', ['-buildVersion']);
+    if (display) caption += ' ' + display;
+  } else {
+    const rel = readText('/etc/os-release').split(/\r?\n/).reduce((acc, line) => {
+      const i = line.indexOf('=');
+      if (i > 0) acc[line.slice(0, i)] = line.slice(i + 1).replace(/^"|"$/g, '');
+      return acc;
+    }, {});
+    caption = rel.PRETTY_NAME || rel.NAME || ('Linux ' + os.release());
+    display = rel.VERSION_ID || '';
+    build = os.release();
+  }
+
+  // 已挂载存储卷：df -kP 为 POSIX 通用格式
+  const volumes = [];
+  try {
+    const out = runQuiet('df', ['-kP']);
+    const seen = new Set();
+    for (const line of out.split(/\r?\n/).slice(1)) {
+      const parts = line.trim().split(/\s+/);
+      if (parts.length < 6) continue;
+      const kb = Number(parts[1]);
+      const avail = Number(parts[3]);
+      const mount = parts.slice(5).join(' ');
+      if (!mount || !Number.isFinite(kb) || !Number.isFinite(avail)) continue;
+      if (/^\/(dev|proc|sys|run|snap|var\/snap|System\/Volumes|private\/var\/run|boot\/efi)(\/|$)/.test(mount)) continue;
+      if (seen.has(mount)) continue;
+      seen.add(mount);
+      volumes.push({
+        letter: mount,
+        label: mount === '/' ? '系统盘' : (path.basename(mount) || mount),
+        fs: '',
+        bytes: kb * 1024,
+        free: avail * 1024
+      });
+    }
+  } catch { /* 忽略 */ }
+  if (!volumes.length) {
+    try {
+      const st = fs.statfsSync ? fs.statfsSync('/') : null;
+      if (st) volumes.push({ letter: '/', label: '系统盘', fs: '', bytes: st.blocks * st.bsize, free: st.bavail * st.bsize });
+    } catch { /* 忽略 */ }
+  }
+
+  const disks = volumes.map((v) => ({
+    model: '存储卷 ' + v.letter, bytes: v.bytes, bus: '', media: '', serial: ''
+  }));
+
+  const network = [];
+  try {
+    const ifaces = os.networkInterfaces();
+    for (const name of Object.keys(ifaces)) {
+      const list = ifaces[name] || [];
+      const external = list.filter((a) => !a.internal);
+      if (!external.length) continue;
+      const ips = external.map((a) => a.address).filter(Boolean);
+      const mac = (external.find((a) => a.mac && a.mac !== '00:00:00:00:00:00') || {}).mac || '';
+      network.push({ name, mac, ips });
+    }
+  } catch { /* 忽略 */ }
+
+  let maker = '';
+  let model = '';
+  let uuid = '';
+  if (isMac) {
+    maker = 'Apple';
+    model = runQuiet('sysctl', ['-n', 'hw.model']);
+  } else {
+    maker = readText('/sys/devices/virtual/dmi/id/sys_vendor');
+    model = readText('/sys/devices/virtual/dmi/id/product_name');
+    uuid = readText('/sys/devices/virtual/dmi/id/product_uuid');
+  }
+
+  const totalMem = os.totalmem();
+  const freeMem = os.freemem();
+  const diskTotal = disks.reduce((s, d) => s + d.bytes, 0);
+  const volTotal = volumes.reduce((s, v) => s + v.bytes, 0);
+  const volFree = volumes.reduce((s, v) => s + v.free, 0);
+  let user = '';
+  try { user = os.userInfo().username || ''; } catch { user = process.env.USER || process.env.LOGNAME || ''; }
+  const isAdmin = typeof process.getuid === 'function' && process.getuid() === 0;
+
+  return {
+    capturedAt: Date.now(),
+    admin: !!isAdmin,
+    user,
+    computer: { name: os.hostname(), maker, model: model || os.machine?.() || process.arch, type: process.arch, uuid },
+    os: {
+      caption, display, build, ubr: 0, install: '', product: process.platform,
+      arch: process.arch, version: os.release()
+    },
+    cpu: {
+      name: String(first.model || '').trim(), cores: cpus.length, threads: cpus.length,
+      mhz: Math.round(Number(first.speed) || 0), socket: '', l3: 0
+    },
+    memory: { total: totalMem, free: freeMem, slots: 0, modules: [] },
+    gpus: [],
+    disks: { items: disks, total: diskTotal },
+    volumes,
+    storage: { total: volTotal, free: volFree },
+    network,
+    touch: 0
+  };
+}
+
 async function scan() {
+  if (process.platform !== 'win32') return scanNonWindows();
   const out = await execP();
   let raw;
   try { raw = JSON.parse(out.trim() || '{}'); } catch { throw new Error('系统信息解析失败'); }
@@ -166,4 +294,4 @@ async function scan() {
   };
 }
 
-module.exports = { scan, _internals: { PS } };
+module.exports = { scan, _internals: { PS, scanNonWindows } };

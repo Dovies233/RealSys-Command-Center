@@ -1,8 +1,10 @@
 /* 生成在线更新清单
- * 用法：node tools/make-update-feed.js [--legacy] [--notes "更新说明"] [--notes-file 路径]
- *   · 默认：生成 dist/latest.json（64 位 Win10/11 主通道），对应 dist/RealSys-<version>-setup.exe
+ * 用法：node tools/make-update-feed.js [--legacy|--arm64] [--notes "更新说明"] [--notes-file 路径]
+ *   · 默认：生成 dist/latest.json（Windows x64 主通道），对应 dist/RealSys-<version>-setup.exe
  *   · --legacy：生成 dist/latest-win7.json（Win7/8/8.1 与 32 位兼容版通道），
  *               对应 dist/RealSys-<version>-win7-x86-setup.exe
+ *   · --arm64：生成 dist/latest-win-arm64.json（Windows ARM64 通道），
+ *               对应 dist/RealSys-<version>-win-arm64-setup.exe
  * 需先完成对应 nsis 打包；之后把清单与安装包一起上传到同一个 GitHub Release 即可。
  */
 const fs = require('fs');
@@ -14,8 +16,11 @@ const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'))
 const version = pkg.version;
 const distDir = path.join(root, 'dist');
 const legacy = process.argv.includes('--legacy');
-const outName = legacy ? 'latest-win7.json' : 'latest.json';
-const file = legacy ? `RealSys-${version}-win7-x86-setup.exe` : `RealSys-${version}-setup.exe`;
+const arm64 = process.argv.includes('--arm64');
+const outName = arm64 ? 'latest-win-arm64.json' : (legacy ? 'latest-win7.json' : 'latest.json');
+const file = arm64
+  ? `RealSys-${version}-win-arm64-setup.exe`
+  : (legacy ? `RealSys-${version}-win7-x86-setup.exe` : `RealSys-${version}-setup.exe`);
 const setupPath = path.join(distDir, file);
 
 function arg(name, def) {
@@ -25,7 +30,7 @@ function arg(name, def) {
 }
 
 if (!fs.existsSync(setupPath)) {
-  console.error(`[feed] 找不到安装包：${setupPath}\n请先执行对应架构的 electron-builder --win nsis${legacy ? ' --ia32' : ''}`);
+  console.error(`[feed] 找不到安装包：${setupPath}\n请先执行对应架构的 electron-builder --win nsis${legacy ? ' --ia32' : (arm64 ? ' --arm64' : '')}`);
   process.exit(1);
 }
 

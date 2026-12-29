@@ -31,8 +31,10 @@ function resolvePS() {
   return exe;
 }
 
-/* Win7 / 8 / 8.1（系统主版本低于 10）或 32 位程序使用兼容更新通道 */
+/* Win7 / 8 / 8.1（系统主版本低于 10）或 32 位程序使用兼容更新通道；
+   仅 Windows 才存在兼容通道，macOS / Linux 不使用该标记。 */
 const IS_WIN = process.platform === 'win32';
-const IS_LEGACY_CHANNEL = process.arch === 'ia32' || (IS_WIN && windowsMajor() > 0 && windowsMajor() < 10);
+const IS_WIN_ARM64 = IS_WIN && process.arch === 'arm64';
+const IS_LEGACY_CHANNEL = IS_WIN && (process.arch === 'ia32' || (windowsMajor() > 0 && windowsMajor() < 10));
 
-module.exports = { PS_EXE: resolvePS(), isWow64, windowsMajor, IS_LEGACY_CHANNEL };
+module.exports = { PS_EXE: resolvePS(), isWow64, windowsMajor, IS_LEGACY_CHANNEL, IS_WIN_ARM64 };

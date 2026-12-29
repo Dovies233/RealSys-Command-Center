@@ -1,6 +1,6 @@
 {
   "name": "realsys",
-  "version": "2.7.1",
+  "version": "2.8.0",
   "description": "RealSys - local system info, startup manager and optimizer",
   "main": "main.js",
   "author": "RealSys",
@@ -8,11 +8,17 @@
   "private": true,
   "scripts": {
     "start": "electron .",
-    "dist": "electron-builder --win portable nsis",
-    "dist:portable": "electron-builder --win portable",
-    "dist:nsis": "electron-builder --win nsis",
-    "dist:online": "electron-builder --win nsis && node tools/make-update-feed.js && node tools/build-site.js",
+    "dist": "electron-builder --win nsis --x64",
+    "dist:win": "electron-builder --win nsis --x64",
+    "dist:win:x64": "electron-builder --win nsis --x64",
+    "dist:win:arm64": "node tools/build-target.js win-arm64",
+    "dist:linux": "electron-builder --linux --x64 --arm64",
+    "dist:mac": "electron-builder --mac --x64 --arm64",
+    "dist:all": "npm run dist:win:x64 && npm run dist:win:arm64 && npm run dist:linux && npm run dist:mac",
+    "dist:online": "electron-builder --win nsis --x64 && node tools/make-update-feed.js && node tools/build-site.js",
     "feed": "node tools/make-update-feed.js",
+    "feed:arm64": "node tools/make-update-feed.js --arm64",
+    "feed:legacy": "node tools/make-update-feed.js --legacy",
     "site": "node tools/build-site.js"
   },
   "devDependencies": {
@@ -22,7 +28,6 @@
   "build": {
     "appId": "com.realsys.app",
     "productName": "RealSys",
-    "electronDist": "node_modules/electron/dist",
     "directories": {
       "output": "dist",
       "buildResources": "build"
@@ -30,6 +35,7 @@
     "files": [
       "main.js",
       "preload.js",
+      "platform.js",
       "cloud.js",
       "startup.js",
       "sysinfo.js",
@@ -48,15 +54,12 @@
       "signAndEditExecutable": true,
       "target": [
         {
-          "target": "portable",
+          "target": "nsis",
           "arch": [
             "x64"
           ]
         }
       ]
-    },
-    "portable": {
-      "artifactName": "RealSys-${version}-portable.exe"
     },
     "nsis": {
       "artifactName": "RealSys-${version}-setup.exe",
@@ -67,6 +70,58 @@
       "createStartMenuShortcut": true,
       "include": "build/installer.nsh",
       "uninstallDisplayName": "RealSys"
+    },
+    "mac": {
+      "icon": "build/icon.png",
+      "category": "public.app-category.utilities",
+      "artifactName": "RealSys-${version}-mac-${arch}.${ext}",
+      "identity": null,
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        }
+      ]
+    },
+    "dmg": {
+      "title": "RealSys ${version}"
+    },
+    "linux": {
+      "icon": "build/icon.png",
+      "category": "Utility",
+      "synopsis": "RealSys system information and monitoring",
+      "description": "RealSys 本地系统信息与监控工具（Linux 版本提供系统信息、实时监控与云端同步，Windows 专属清理/优化功能不可用）",
+      "maintainer": "RealSys <noreply@users.noreply.github.com>",
+      "executableName": "realsys",
+      "artifactName": "RealSys-${version}-linux-${arch}.${ext}",
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        },
+        {
+          "target": "deb",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        }
+      ]
     }
   }
 }

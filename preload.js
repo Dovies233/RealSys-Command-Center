@@ -1,6 +1,22 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('desktop', {
+  /* 当前运行平台：渲染层据此在非 Windows 上隐藏/禁用 Windows 专属功能 */
+  platform: (function () {
+    var os = process.platform;
+    var arch = process.arch;
+    var name = os === 'win32' ? 'Windows' : os === 'darwin' ? 'macOS' : os === 'linux' ? 'Linux' : os;
+    var archName = arch === 'x64' ? '64 位' : arch === 'ia32' ? '32 位' : arch === 'arm64' ? 'ARM64' : arch;
+    return {
+      os: os,
+      arch: arch,
+      isWindows: os === 'win32',
+      isMac: os === 'darwin',
+      isLinux: os === 'linux',
+      label: name,
+      archLabel: archName
+    };
+  })(),
   minimize: () => ipcRenderer.send('win:minimize'),
   maximize: () => ipcRenderer.send('win:maximize'),
   close: () => ipcRenderer.send('win:close'),
