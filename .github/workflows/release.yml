@@ -42,7 +42,16 @@ jobs:
       - name: Install dependencies
         run: npm ci
       - name: Build macOS packages (x64 + arm64)
-        run: npx electron-builder --mac --x64 --arm64 --publish never
+        shell: bash
+        run: |
+          for attempt in 1 2 3; do
+            echo "macOS build attempt $attempt"
+            if npx electron-builder --mac --x64 --arm64 --publish never; then
+              exit 0
+            fi
+            rm -rf dist/mac dist/mac-arm64 dist/*.dmg dist/*.dmg.blockmap
+          done
+          exit 1
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
       - uses: actions/upload-artifact@v4
