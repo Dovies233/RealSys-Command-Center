@@ -1,6 +1,6 @@
 {
   "name": "realsys",
-  "version": "2.8.1",
+  "version": "2.8.2",
   "description": "RealSys - local system info, startup manager and optimizer",
   "main": "main.js",
   "author": "RealSys",

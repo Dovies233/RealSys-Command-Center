@@ -2684,26 +2684,26 @@ function dscanRecycleCard(){
   const hasBin=rows.some(x=>x.exists);
   const active=rows.filter(x=>x.exists&&(x.count||0)>0).map(x=>String(x.letter||'').replace(/[^A-Za-z]/g,'')+' 盘');
   const limited=rows.some(x=>x.exists&&x.limited);
-  const pill=loading?'读取中…':(st.recycleError&&!rows.length?'读取失败':(totalCount>0?('合计 '+fmtB(totalBytes)+' · '+totalCount+' 个文件'):'已清空'));
+  const pill=loading?'读取中…':(st.recycleError&&!rows.length?'读取失败':(totalCount>0?('合计 '+fmtB(totalBytes)+' · '+totalCount+' 个项目'):'已清空'));
   const shell=dscanFoldShell('recycle','回收站清理','i-trash',pill);
   const body=shell.body;
   body.appendChild(dsHintEl('回收站是系统统一的临时存放区：各磁盘中已删除但尚未永久清除的文件都集中在这个回收站里。清空后文件不可恢复，也无法通过系统还原。'));
   if(st.recycleError&&!rows.length){body.appendChild(dsHintEl('读取失败：'+st.recycleError));return shell.card;}
-  if(loading){body.appendChild(dsHintEl('正在读取回收站占用与文件数…'));return shell.card;}
+  if(loading){body.appendChild(dsHintEl('正在读取回收站项目数与占用…'));return shell.card;}
   if(!hasBin){body.appendChild(dsHintEl('未识别到可读取的系统回收站。'));return shell.card;}
   const list=document.createElement('div');list.className='citems';
   const row=document.createElement('div');row.className='drow';
   const main=document.createElement('div');main.className='drow-main';
   const b=document.createElement('b');b.textContent='回收站';
   const p=document.createElement('small');
-  if(totalCount>0)p.textContent='系统回收站 · '+totalCount+' 个文件'+(active.length?('（位于 '+active.join('、')+'）'):'')+(limited?' · 部分磁盘统计未完成':'');
-  else p.textContent='系统回收站 · 没有待清除的文件';
+  if(totalCount>0)p.textContent='系统回收站 · '+totalCount+' 个项目'+(active.length?('（位于 '+active.join('、')+'）'):'')+(limited?' · 部分磁盘统计未完成':'');
+  else p.textContent='系统回收站 · 没有待清除的项目';
   p.title=p.textContent;main.append(b,p);
   const size=document.createElement('span');size.className='drow-size';size.textContent=totalCount>0?fmtB(totalBytes):'--';
   const btn=document.createElement('button');btn.className='mini danger';btn.id='dsRecycleClearBtn';btn.style.flex='none';
   if(st.recycleBusy){btn.textContent='清空中…';btn.disabled=true;}
   else if(totalCount<=0){btn.textContent='已清空';btn.disabled=true;}
-  else{btn.textContent='清空';btn.title='清空系统回收站中的全部文件';btn.onclick=()=>requestRecycleClean();}
+  else{btn.textContent='清空';btn.title='清空系统回收站中的全部项目';btn.onclick=()=>requestRecycleClean();}
   row.append(main,size,btn);
   list.appendChild(row);
   body.appendChild(list);
@@ -2713,7 +2713,7 @@ function dscanRecycleCard(){
   refresh.disabled=st.recycleLoading||st.recycleBusy;
   refresh.onclick=()=>loadDscanRecycle(true);
   bar.append(refresh);body.appendChild(bar);
-  if(st.recycleBusy)body.appendChild(dsHintEl('正在清空回收站，文件较多时可能需要一些时间，请稍候…'));
+  if(st.recycleBusy)body.appendChild(dsHintEl('正在清空回收站，项目较多时可能需要一些时间，请稍候…'));
   return shell.card;
 }
 function requestRecycleClean(){
@@ -2727,8 +2727,8 @@ function requestRecycleClean(){
   setText('dsRecycleTitle','清空回收站');
   const box=$('dsRecycleText');
   if(box){
-    const where=targets.map(x=>String(x.letter||'').replace(/[^A-Za-z]/g,'')+' 盘（'+(x.count||0)+' 个文件，'+fmtB(x.bytes||0)+'）').join('、');
-    box.innerHTML='将永久清空系统回收站中的 <b>'+cnt+' 个文件</b>，预计释放 <b>'+fmtB(total)+'</b>。<br>涉及磁盘：'+esc(where)+'<br><br>清空后这些文件不可恢复，也无法通过系统还原。';
+    const where=targets.map(x=>String(x.letter||'').replace(/[^A-Za-z]/g,'')+' 盘（'+(x.count||0)+' 个项目，'+fmtB(x.bytes||0)+'）').join('、');
+    box.innerHTML='将永久清空系统回收站中的 <b>'+cnt+' 个项目</b>，预计释放 <b>'+fmtB(total)+'</b>。<br>涉及磁盘：'+esc(where)+'<br><br>清空后这些文件不可恢复，也无法通过系统还原。';
   }
   const btn=$('dsRecycleOk');
   if(btn){btn.disabled=false;btn.innerHTML='<svg class="icon"><use href="#i-trash"/></svg>确认清空';}
@@ -2765,7 +2765,7 @@ async function confirmRecycleClean(){
     items.forEach(x=>{ if(x&&x.letter&&x.drive&&x.drive.total>0)applyDriveTotals(x.drive,String(x.letter).replace(/[^A-Za-z]/g,'')); });
     const detail=items.filter(x=>x&&x.error).map(x=>String(x.letter||'').replace(':','')+' 盘：'+x.error).join('；');
     if(left>0){
-      toast('回收站未完全清空：已释放 '+fmtB(res.freed||0)+'，仍有 '+left+' 个文件未能删除'+(detail?('（'+detail+'）'):(dscanState.recycleError?('（'+dscanState.recycleError+'）'):'')),'warn');
+      toast('回收站未完全清空：已释放 '+fmtB(res.freed||0)+'，仍有 '+left+' 个项目未能删除'+(detail?('（'+detail+'）'):(dscanState.recycleError?('（'+dscanState.recycleError+'）'):'')),'warn');
     }else{
       toast('回收站已清空：释放 '+fmtB(res.freed||0),'success');
     }
