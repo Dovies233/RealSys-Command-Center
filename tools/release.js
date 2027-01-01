@@ -440,11 +440,11 @@ function pushMainAndTag(v, headSha, token) {
       const pushed = apiPushCommit(headSha, remoteSha, 'Release ' + tag);
       const localTree = git(['rev-parse', 'HEAD^{tree}']).stdout.trim();
       if (pushed.treeSha === localTree) {
-        git(['update-ref', 'refs/heads/main', pushed.commitSha]);
         sha = pushed.commitSha;
-        log('main 已通过 GitHub API 推送（' + pushed.commitSha.slice(0, 7) + '），本地分支已对齐');
+        log('main 已通过 GitHub API 推送（' + pushed.commitSha.slice(0, 7) + '），远端 tree 与本地一致');
+        warn('本机缺少远端提交对象，本地分支仍停留在 ' + headSha.slice(0, 7) + '（内容相同）；后续发布仍可正常继续');
       } else {
-        warn('API 提交的 tree 与本地不一致，本地分支未改动；请稍后手动同步本地仓库');
+        warn('API 提交的 tree 与本地不一致，请稍后手动同步本地仓库');
         sha = pushed.commitSha;
       }
     } else {
@@ -647,7 +647,7 @@ function waitForCi(v) {
     } catch (e) {
       warn('查询 GitHub Actions 运行失败：' + e.message);
     }
-    if (Array.isArray(list)) runInfo = list.find((x) => x.headBranch === tag && x.event === 'push');
+    if (Array.isArray(list)) runInfo = list.find((x) => x.headBranch === tag && (x.event === 'push' || x.event === 'workflow_dispatch'));
     if (runInfo) break;
     sleep(5000);
   }

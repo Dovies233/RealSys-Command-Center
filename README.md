@@ -6,7 +6,7 @@ Windows / macOS / Linux 桌面系统管理与监控工具，基于 Electron 32 �
 
 - 官网：<https://dovies233.github.io/RealSys/>
 - 最新版本下载：<https://github.com/Dovies233/RealSys-Command-Center/releases/latest>
-- 当前版本：2.8.0（Windows x64 / ARM64 / Win7·32 位兼容版 / macOS / Linux）
+- 当前版本：2.8.1（Windows x64 / ARM64 / Win7·32 位兼容版 / macOS / Linux）
 - 平台支持：
   - Windows 10/11 x64（主版本，功能完整）
   - Windows ARM64（功能与 x64 一致，独立更新通道 `latest-win-arm64.json`）

@@ -1116,10 +1116,15 @@ async function scanRecycleBins() {
       limited: !!r.limited
     };
   }).filter((x) => x.letter);
-  return { items, scannedAt: Date.now() };
+  const totals = items.reduce((acc, x) => {
+    if (x.exists) { acc.bytes += x.bytes; acc.count += x.count; }
+    return acc;
+  }, { bytes: 0, count: 0 });
+  return { items, totalBytes: totals.bytes, totalCount: totals.count, scannedAt: Date.now() };
 }
 
-/* 清空回收站：只清空指定盘符（'C' / 'D' ...）的回收站，不影响其他磁盘；返回各盘释放量与最新容量 */
+/* 清空回收站：只清空指定盘符（'C' / 'D' ...）对应的系统回收站文件，不影响未指定的磁盘；
+   记录 Clear-RecycleBin 的错误信息，并在失败时尝试直接清理，返回各盘释放量、错误与最新容量 */
 async function cleanRecycleBins(letters) {
   const Ls = [...new Set((Array.isArray(letters) ? letters : []).map((x) => driveLetter(x)))];
   if (!Ls.length) return { ok: true, freed: 0, failed: 0, items: [] };
@@ -1131,7 +1136,7 @@ async function cleanRecycleBins(letters) {
     'foreach($l in @($ls)){',
     "  $l=[string]$l; if($l -notmatch '^[A-Z]$'){ continue }",
     "  $p=($l + ':\\') + '$Recycle.Bin'",
-    "  $r=[pscustomobject]@{letter=($l + ':');path=$p;bytesBefore=[int64]0;freed=[int64]0;failed=0;exists=$false;total=[double]0;free=[double]0}",
+    "  $r=[pscustomobject]@{letter=($l + ':');path=$p;bytesBefore=[int64]0;freed=[int64]0;failed=0;exists=$false;total=[double]0;free=[double]0;error=''}",
     '  $dr=Get-CimInstance Win32_LogicalDisk -Filter ("DeviceID=\'" + $l + ":\'")',
     '  if($dr){ $r.total=[double]$dr.Size; $r.free=[double]$dr.FreeSpace }',
     '  if(-not (Test-Path -LiteralPath $p)){ $out += $r; continue }',
@@ -1148,7 +1153,7 @@ async function cleanRecycleBins(letters) {
     '    }',
     '  }catch{}',
     '  if($cnt -le 0){ $out += $r; continue }',
-    '  try{ Clear-RecycleBin -DriveLetter $l -Force -Confirm:$false -ErrorAction Stop }catch{}',
+    '  try{ Clear-RecycleBin -DriveLetter $l -Force -Confirm:$false -ErrorAction Stop }catch{ $r.error=[string]$_.Exception.Message }',
     '  $after=Get-Size $p; if($after -lt 0){ $after=0 }',
     '  $r.freed=[int64][math]::Max(0,$before-$after)',
     '  $cntAfter=0',
@@ -1161,6 +1166,27 @@ async function cleanRecycleBins(letters) {
     '      try{ foreach($sd2 in $cur2.EnumerateDirectories()){ if(($sd2.Attributes -band [System.IO.FileAttributes]::ReparsePoint)){ continue }; $stack2.Push($sd2) } }catch{}',
     '    }',
     '  }catch{}',
+    '  if($cntAfter -gt 0){',
+    '    try{',
+    '      foreach($sd3 in @(Get-ChildItem -LiteralPath $p -Force -Directory -ErrorAction SilentlyContinue)){',
+    '        foreach($ch in @(Get-ChildItem -LiteralPath $sd3.FullName -Force -ErrorAction SilentlyContinue)){',
+    "          if($ch.Name -ne 'desktop.ini'){ try{ Remove-Item -LiteralPath $ch.FullName -Recurse -Force -ErrorAction Stop }catch{} }",
+    '        }',
+    '      }',
+    '    }catch{}',
+    '    $cntAfter=0',
+    '    try{',
+    '      $stack3=New-Object "System.Collections.Generic.Stack[System.IO.DirectoryInfo]"',
+    '      $stack3.Push([System.IO.DirectoryInfo]$p)',
+    '      while($stack3.Count -gt 0){',
+    '        $cur3=$stack3.Pop()',
+    "        try{ foreach($f3 in $cur3.EnumerateFiles()){ if($f3.Name -ne 'desktop.ini'){ $cntAfter++ } } }catch{}",
+    '        try{ foreach($sd4 in $cur3.EnumerateDirectories()){ if(($sd4.Attributes -band [System.IO.FileAttributes]::ReparsePoint)){ continue }; $stack3.Push($sd4) } }catch{}',
+    '      }',
+    '    }catch{}',
+    '    $after=Get-Size $p; if($after -lt 0){ $after=0 }',
+    '    $r.freed=[int64][math]::Max(0,$before-$after)',
+    '  }',
     '  if($cntAfter -gt 0){ $r.failed=1 }',
     '  $dr2=Get-CimInstance Win32_LogicalDisk -Filter ("DeviceID=\'" + $l + ":\'")',
     '  if($dr2){ $r.total=[double]$dr2.Size; $r.free=[double]$dr2.FreeSpace }',
@@ -1181,6 +1207,7 @@ async function cleanRecycleBins(letters) {
       bytesBefore: Math.max(0, num(r.bytesBefore)),
       freed: Math.max(0, num(r.freed)),
       failed: num(r.failed) > 0,
+      error: str(r.error).slice(0, 300),
       drive: total > 0 ? { letter: letter + ':', total, free, used: Math.max(0, total - free) } : null
     };
   }).filter((x) => x.letter);

@@ -58,8 +58,8 @@ contextBridge.exposeInMainWorld('desktop', {
      driveClean(letter, ids) → { ok:true, freed, failed, items:[{id,freed,failed,missing}], drive:{letter,total,free,used}|null }
      driveLeftoverCheck(letter, path) → { ok:true, data:{ exists, bytes, path, valid } }
      driveLeftoverRemove(letter, path) → { ok:true, missing, failed, freed, drive } 或 { ok:false, error }
-     recycleScan() → { ok:true, data:{ items:[{letter,path,exists,bytes,count,limited}], scannedAt } } 或 { ok:false, error }
-     recycleClean(letters) → { ok:true, freed, failed, items:[{letter,path,exists,bytesBefore,freed,failed,drive}] } 或 { ok:false, error } */
+     recycleScan() → { ok:true, data:{ items:[{letter,path,exists,bytes,count,limited}], totalBytes, totalCount, scannedAt } } 或 { ok:false, error }
+     recycleClean(letters) → { ok:true, freed, failed, items:[{letter,path,exists,bytesBefore,freed,failed,error,drive}] } 或 { ok:false, error } */
   driveList: () => ipcRenderer.invoke('disk:list-drives'),
   driveScan: (letter) => ipcRenderer.invoke('disk:drive-scan', letter || 'D'),
   driveApps: (letter) => ipcRenderer.invoke('disk:drive-apps', letter || 'D'),
