@@ -684,7 +684,12 @@ function waitForCi(v) {
 }
 
 function checkReleaseAssets(v) {
-  const data = ghJson(['release', 'view', 'v' + v, '--json', 'assets,isLatest,name,tagName,url']);
+  const data = ghJson(['release', 'view', 'v' + v, '--json', 'assets,name,tagName,url']);
+  let isLatest = false;
+  try {
+    const latest = ghJson(['api', 'repos/' + REPO + '/releases/latest']);
+    isLatest = latest && latest.tag_name === 'v' + v;
+  } catch { /* 忽略：无法确认 Latest 时按 false 处理 */ }
   const names = new Set((data.assets || []).map((a) => a.name));
   const expected = [
     'RealSys-' + v + '-mac-x64.dmg',
